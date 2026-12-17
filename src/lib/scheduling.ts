@@ -10,7 +10,7 @@ import type {
   Visit,
   VisitType,
 } from './types';
-import { addDays, datePart, hhmmToMinutes, minutesOfDay, minutesToHhmm, weekday } from './util';
+import { addDays, datePart, hhmmToMinutes, minutesOfDay, minutesToHhmm, today, weekday } from './util';
 
 const SLOT_STEP = 15;
 const NOON = 12 * 60;
@@ -100,7 +100,11 @@ export function findSlotOnDay(
   const dayVisits = providerDayVisits(db, provider.id, date, excludeVisitId);
   if (dayVisits.length >= provider.maxVisitsPerDay) return { slot: null, reason: 'Fully booked' };
 
-  const dayStart = hhmmToMinutes(hours.start);
+  // Today, never offer a start time that has already passed.
+  const now = new Date();
+  const earliestToday = date === today() ? now.getHours() * 60 + now.getMinutes() + 30 : 0;
+  if (date < today()) return { slot: null, reason: 'In the past' };
+  const dayStart = Math.max(hhmmToMinutes(hours.start), earliestToday);
   const dayEnd = hhmmToMinutes(hours.end);
   const windowStart = window === 'afternoon' ? Math.max(dayStart, NOON) : dayStart;
   const windowLatestStart = window === 'morning' ? NOON - 1 : dayEnd;
