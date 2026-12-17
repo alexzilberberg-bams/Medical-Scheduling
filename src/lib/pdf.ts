@@ -6,28 +6,29 @@ import { escapeHtml as e, formatDate, formatMinutes, formatMoney } from './util'
 
 const style = `
   <style>
-    * { box-sizing: border-box; }
-    body { font-family: -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #0f172a; margin: 0; padding: 36px; font-size: 12px; }
-    h1 { font-size: 22px; margin: 0 0 4px; }
-    h2 { font-size: 14px; margin: 22px 0 8px; }
-    .muted { color: #64748b; }
-    .head { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #0f766e; padding-bottom: 14px; margin-bottom: 18px; }
-    .parties { display: flex; gap: 40px; margin-bottom: 18px; }
-    .parties div { flex: 1; }
-    .label { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: #64748b; margin-bottom: 4px; }
-    table { width: 100%; border-collapse: collapse; }
-    th { text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: .05em; color: #64748b; border-bottom: 1px solid #cbd5e1; padding: 6px 4px; }
-    td { border-bottom: 1px solid #e2e8f0; padding: 6px 4px; vertical-align: top; }
-    .num { text-align: right; white-space: nowrap; }
-    .total td { font-weight: 700; border-top: 2px solid #0f172a; border-bottom: 0; font-size: 13px; }
-    .day td { background: #f8fafc; font-weight: 600; }
-    .foot { margin-top: 28px; font-size: 10px; color: #64748b; }
-    .sign { margin-top: 36px; display: flex; gap: 40px; }
-    .sign div { flex: 1; border-top: 1px solid #94a3b8; padding-top: 4px; font-size: 10px; color: #64748b; }
+    .pdf, .pdf * { box-sizing: border-box; }
+    body { margin: 0; }
+    .pdf { background: #fff; font-family: -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #0f172a; margin: 0; padding: 36px; font-size: 12px; }
+    .pdf h1 { font-size: 22px; margin: 0 0 4px; }
+    .pdf h2 { font-size: 14px; margin: 22px 0 8px; }
+    .pdf .muted { color: #64748b; }
+    .pdf .head { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #0f766e; padding-bottom: 14px; margin-bottom: 18px; }
+    .pdf .parties { display: flex; gap: 40px; margin-bottom: 18px; }
+    .pdf .parties div { flex: 1; }
+    .pdf .label { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: #64748b; margin-bottom: 4px; }
+    .pdf table { width: 100%; border-collapse: collapse; }
+    .pdf th { text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: .05em; color: #64748b; border-bottom: 1px solid #cbd5e1; padding: 6px 4px; }
+    .pdf td { border-bottom: 1px solid #e2e8f0; padding: 6px 4px; vertical-align: top; }
+    .pdf .num { text-align: right; white-space: nowrap; }
+    .pdf .total td { font-weight: 700; border-top: 2px solid #0f172a; border-bottom: 0; font-size: 13px; }
+    .pdf .day td { background: #f8fafc; font-weight: 600; }
+    .pdf .foot { margin-top: 28px; font-size: 10px; color: #64748b; }
+    .pdf .sign { margin-top: 36px; display: flex; gap: 40px; }
+    .pdf .sign div { flex: 1; border-top: 1px solid #94a3b8; padding-top: 4px; font-size: 10px; color: #64748b; }
   </style>`;
 
 function doc(body: string): string {
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title></title>${style}</head><body>${body}</body></html>`;
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title></title>${style}</head><body><div class="pdf">${body}</div></body></html>`;
 }
 
 function lineRows(lines: InvoiceLine[]): string {

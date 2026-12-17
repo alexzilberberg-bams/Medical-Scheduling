@@ -14,6 +14,8 @@
     "expo-router": "~58.1.1",
     "expo-sharing": "~58.0.24",
     "expo-status-bar": "~58.0.6",
+    "html2canvas": "^1.4.1",
+    "jspdf": "^4.2.1",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "0.88.2",
@@ -31,7 +33,8 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "build:web": "expo export -p web"
+    "build:web": "expo export -p web",
+    "build:artifact": "expo export -p web && node scripts/build-artifact.mjs"
   },
   "private": true
 }
