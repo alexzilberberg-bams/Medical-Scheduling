@@ -46,6 +46,14 @@ export function ProviderPicker({
   const [selected, setSelected] = useState<ID | null>(null);
 
   const required = specialty === undefined ? visitType.specialty : specialty;
+  // Specialties used only by non-medical help stay out of the list while non-medical help is off.
+  const practiceVisitTypes = db.visitTypes.filter((v) => v.practiceId === practice.id);
+  const nonMedicalOnly = new Set(
+    practiceVisitTypes
+      .filter((v) => v.category === 'non_medical')
+      .map((v) => v.specialty)
+      .filter((sp) => sp && !practiceVisitTypes.some((v) => v.category !== 'non_medical' && v.specialty === sp)),
+  );
   const suggestions = useMemo(
     () =>
       suggestProviders(db, practice.id, visitType, patient.location, {
@@ -94,7 +102,7 @@ export function ProviderPicker({
           options={[
             ...(visitType.specialty ? [{ value: visitType.specialty, label: visitType.specialty }] : []),
             { value: '__any', label: 'Any specialty' },
-            ...practice.specialties.filter((s) => s !== visitType.specialty).map((s) => ({ value: s, label: s })),
+            ...practice.specialties.filter((s) => s !== visitType.specialty && (practice.allowNonMedical || !nonMedicalOnly.has(s))).map((s) => ({ value: s, label: s })),
           ]}
           value={required === '' ? '__any' : required}
           onChange={(v: string) => setSpecialty(v === '__any' ? '' : v === visitType.specialty ? undefined : v)}
