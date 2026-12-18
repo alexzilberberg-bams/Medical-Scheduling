@@ -1,5 +1,6 @@
 import { scheduleVisit, setVisitStatus, type ScheduleInput } from './actions';
-import { conflictsFor, findSlotOnDay, suggestProviders, visitDuration } from './scheduling';
+import { checkEligibility, conflictsFor, findSlotOnDay, suggestProviders, visitDuration } from './scheduling';
+import { estimateTravel } from './travel';
 import type { Database, ID, Practice, Recurrence, StatusEvent, Urgency, User, Visit, VisitRequest } from './types';
 import { addDays, datePart, formatDate, formatTime, minutesToHhmm, newId, timePart } from './util';
 
@@ -229,4 +230,48 @@ export function bumpVisits(db: Database, visitIds: ID[], reason: string): Databa
     };
   }
   return next;
+}
+
+export interface FillCandidate {
+  request: VisitRequest;
+  durationMinutes: number;
+  travelMinutes: number;
+  estimated: boolean;
+}
+
+/**
+ * Filling a late cancellation: open requests the same provider is qualified for that fit in the freed time,
+ * urgent first, then those closest to their due time, then the least driving from the cancelled stop.
+ */
+export function fillCandidates(db: Database, practice: Practice, cancelled: Visit, limit = 5): FillCandidate[] {
+  const provider = db.providers.find((p) => p.id === cancelled.providerId);
+  if (!provider || !provider.active) return [];
+  const type = db.providerTypes.find((t) => t.id === provider.providerTypeId);
+  const types = db.providerTypes.filter((t) => t.practiceId === practice.id);
+  const hours = provider.availability[new Date(`${datePart(cancelled.start)}T12:00`).getDay()];
+  if (!hours) return [];
+  const from = db.patients.find((p) => p.id === cancelled.patientId)?.location;
+  const startMin = Number(timePart(cancelled.start).slice(0, 2)) * 60 + Number(timePart(cancelled.start).slice(3, 5));
+  const endOfDay = Number(hours.end.slice(0, 2)) * 60 + Number(hours.end.slice(3, 5));
+  const out: FillCandidate[] = [];
+  for (const r of db.requests) {
+    if (r.practiceId !== practice.id || r.status !== 'open' || r.id === cancelled.requestId) continue;
+    const vt = db.visitTypes.find((v) => v.id === r.visitTypeId);
+    const patient = db.patients.find((p) => p.id === r.patientId);
+    if (!vt || !patient) continue;
+    if (!checkEligibility(provider, vt, types).eligible) continue;
+    const duration = visitDuration(vt, provider, type);
+    if (startMin + duration > endOfDay) continue;
+    if (conflictsFor(db, provider.id, cancelled.start, duration).length) continue;
+    const t = estimateTravel(from, patient.location);
+    out.push({ request: r, durationMinutes: duration, travelMinutes: t.minutes, estimated: t.estimated });
+  }
+  return out
+    .sort(
+      (a, b) =>
+        Number(b.request.urgency === 'urgent') - Number(a.request.urgency === 'urgent') ||
+        dueOf(practice, a.request).localeCompare(dueOf(practice, b.request)) ||
+        a.travelMinutes - b.travelMinutes,
+    )
+    .slice(0, limit);
 }
