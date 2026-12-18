@@ -27,8 +27,18 @@ export interface Practice {
   invoicePrefix: string;
   nextInvoiceNumber: number;
   reminderTemplate: string;
+  /** Who the practice is: changes the wording families see and which visit categories are on. */
+  organizationType?: OrganizationType;
+  /** Offer non-medical help (rides, errands, light housekeeping) as its own visit category. Off by default. */
+  allowNonMedical?: boolean;
+  /** Hours an urgent request may wait before someone is scheduled. Default 4. */
+  urgentResponseHours?: number;
+  /** Hours a routine request may wait before it is overdue. Default 24. */
+  routineResponseHours?: number;
   createdAt: string;
 }
+
+export type OrganizationType = 'house_call_practice' | 'home_health_agency' | 'home_care_agency';
 
 export type Role = 'admin' | 'scheduler' | 'provider';
 
@@ -114,7 +124,11 @@ export interface VisitType {
   /** Overrides the provider type default visit length. */
   durationMinutes?: number;
   description: string;
+  /** Medical visits (default) or non-medical help such as rides and errands. */
+  category?: VisitCategory;
 }
+
+export type VisitCategory = 'medical' | 'non_medical';
 
 export interface Patient {
   id: ID;
@@ -128,9 +142,45 @@ export interface Patient {
 }
 
 export type PreferredWindow = 'any' | 'morning' | 'afternoon';
-export type RequestSource = 'manual' | 'visit_connect';
+export type RequestSource = 'manual' | 'visit_connect' | 'family_form';
 export type RequestStatus = 'open' | 'scheduled' | 'cancelled';
+export type Urgency = 'routine' | 'urgent';
+export type RequesterRelation = 'patient' | 'family' | 'caregiver' | 'clinician' | 'staff';
+export type ContactPreference = 'call' | 'text' | 'email';
 
+/** The person who asked for the visit, when it isn't the office itself. */
+export interface Requester {
+  relation: RequesterRelation;
+  name: string;
+  phone: string;
+  email: string;
+  /** e.g. "Daughter", "Home aide", "Dr. Patel's office". */
+  relationship: string;
+  contactPreference: ContactPreference;
+  /** Family or caregiver only: the patient (or their legal representative) agreed that this person may see visit status. */
+  patientPermission: boolean;
+  /** Tell this person when the provider is on the way and when they arrive. */
+  notifyOnArrival: boolean;
+  /** Lives far from the patient (another city or state). */
+  remote: boolean;
+}
+
+/** Repeat booking for a series of visits (wound care, PT, infusions). */
+export interface Recurrence {
+  /** Days between visits: 1 daily, 7 weekly, 14 every two weeks. 3.5 means twice a week (Mon/Thu pattern). */
+  everyDays: number;
+  /** Total number of visits in the series, including the first. */
+  count: number;
+  /** Try to book the same provider for every visit. */
+  sameProvider: boolean;
+}
+
+/** A status the patient and approved family can see. */
+export interface StatusEvent {
+  at: string;
+  /** Plain words for families, e.g. "Request received". */
+  label: string;
+}
 export interface VisitRequest {
   id: ID;
   practiceId: ID;
@@ -144,6 +194,25 @@ export interface VisitRequest {
   status: RequestStatus;
   visitId?: ID;
   createdAt: string;
+  /** Who asked. Missing means the office entered it for the patient. */
+  requester?: Requester;
+  urgency?: Urgency;
+  /** Why it's urgent, and who on staff decided. */
+  urgentReason?: string;
+  triagedBy?: string;
+  /** Staff member responsible for this request. */
+  ownerUserId?: ID;
+  /** When the request should be scheduled by (ISO). */
+  dueAt?: string;
+  recurrence?: Recurrence;
+  /** Series this request belongs to (set when booked as a series). */
+  seriesId?: ID;
+  /** Patient and family wants a phone call instead of messages. */
+  prefersCall?: boolean;
+  /** Patient-visible timeline. */
+  timeline?: StatusEvent[];
+  /** First time it was scheduled, for time-to-schedule results. */
+  scheduledAt?: string;
 }
 
 export type VisitStatus = 'scheduled' | 'completed' | 'cancelled' | 'no_show';
@@ -170,6 +239,14 @@ export interface Visit {
   remindedAt?: string;
   completedAt?: string;
   invoiceId?: ID;
+  /** Provider tapped "On my way". */
+  enRouteAt?: string;
+  /** Provider tapped "Arrived". */
+  arrivedAt?: string;
+  /** Series membership: visit 2 of 6 etc. */
+  seriesId?: ID;
+  seriesIndex?: number;
+  seriesCount?: number;
 }
 
 export interface InvoiceLine {

@@ -10,6 +10,28 @@ One Expo (React Native) codebase runs as a web app and as iPhone and Android app
 
 ## What's in it
 
+**Every request handled** (December 2026 update, from Michael's and Jeff's feedback)
+- Every request has an owner, a due time (urgent and routine response times are
+  set in Practice details) and a status the patient and approved family can see.
+  The inbox filters by Mine, Urgent, Overdue and No owner.
+- Who asked: the office, the patient, a family member (including one in another
+  state), a caregiver or a referring clinician. Family and caregivers see visit
+  details only once the patient's permission is recorded, and can ask to be told
+  when the provider is on the way and arrives.
+- Patient and family request form (`/family`) with larger text, a call-the-office
+  button and an "is it urgent" question; staff decide whether it really is urgent.
+- Status page (`/family/status/<request id>`): Received, Scheduled, On the way,
+  Arrived, Done. Providers tap On my way and Arrived on the visit.
+- Urgent visits go to the top, the picker sorts by who can get there soonest, and
+  routine visits that overlap can be moved back to the inbox while booking.
+- Repeating series (daily, twice a week, weekly, every 2 weeks) booked in one go,
+  with the same provider and time when possible; any visit that can't be placed
+  waits in the inbox.
+- Optional non-medical help category (rides, errands), off by default, and the
+  type of organization (house-call practice, home health agency, non-medical home care).
+- Results on the Today tab: requests received, time to schedule, scheduled on time,
+  visits completed and no-shows over the last 30 days.
+
 **Practice setup** (Setup tab)
 - Sign up a practice, add office staff, and give providers app access.
 - Provider types the office defines itself: pay per visit or per hour, rate,

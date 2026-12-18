@@ -4,7 +4,7 @@ import { Linking, Platform, View } from 'react-native';
 import { ProviderPicker } from '../../components/ProviderPicker';
 import { STATUS_LABEL, STATUS_TONE } from '../../components/VisitRow';
 import { Badge, Body, Button, Card, Divider, Empty, Field, H2, Muted, Notice, NumberField, Row, Screen } from '../../components/ui';
-import { moveVisit, setVisitStatus } from '../../lib/actions';
+import { moveVisit, setVisitProgress, setVisitStatus } from '../../lib/actions';
 import { googleCalendarLink, reminderMessage, visitsToIcs } from '../../lib/calendar';
 import { saveTextFile } from '../../lib/files';
 import { useLookups } from '../../lib/hooks';
@@ -75,6 +75,12 @@ export default function VisitDetail() {
           {type ? <Badge text={type.abbreviation} color={type.color} /> : null}
         </Row>
         {visit.overrideReason ? <Notice tone="warn" text={`Booked outside the usual match: ${visit.overrideReason}`} /> : null}
+        {visit.seriesIndex && visit.seriesCount ? <Muted style={{ marginTop: 4 }}>Visit {visit.seriesIndex} of {visit.seriesCount} in a series</Muted> : null}
+        {visit.arrivedAt ? (
+          <Notice tone="ok" text={`Arrived at ${new Date(visit.arrivedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}. Family with permission can see this.`} />
+        ) : visit.enRouteAt ? (
+          <Notice tone="info" text={`On the way since ${new Date(visit.enRouteAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`} />
+        ) : null}
         <Muted style={{ marginTop: 8 }}>Where</Muted>
         <Body>{patient?.location.address ?? '—'}</Body>
         {patient?.notes ? <Muted>Note: {patient.notes}</Muted> : null}
@@ -102,6 +108,8 @@ export default function VisitDetail() {
         <Card>
           <H2 style={{ marginTop: 0 }}>Actions</H2>
           <Row wrap style={{ gap: 8 }}>
+            {!visit.enRouteAt ? <Button title="On my way" kind="secondary" icon="car-outline" onPress={() => transact((d) => setVisitProgress(d, visit.id, 'en_route'))} /> : null}
+            {!visit.arrivedAt ? <Button title="Arrived" kind="secondary" icon="location-outline" onPress={() => transact((d) => setVisitProgress(d, visit.id, 'arrived'))} /> : null}
             <Button title="Mark complete" icon="checkmark-circle-outline" onPress={() => setMode('complete')} />
             {!isProvider ? <Button title="Reschedule / reassign" kind="secondary" icon="swap-horizontal" onPress={() => setMode('move')} /> : null}
             <Button title="No-show" kind="secondary" icon="person-remove-outline" onPress={() => transact((d) => setVisitStatus(d, visit.id, 'no_show'))} />
@@ -116,7 +124,8 @@ export default function VisitDetail() {
               )
             ) : null}
           </Row>
-          {!isProvider && visit.requestId ? <Muted style={{ marginTop: 8 }}>Cancelling puts the request back in the inbox to rebook.</Muted> : null}
+          <Muted style={{ marginTop: 8 }}>On my way and Arrived update the status page that the patient and approved family see.</Muted>
+          {!isProvider && visit.requestId ? <Muted style={{ marginTop: 4 }}>Cancelling puts the request back in the inbox to rebook.</Muted> : null}
         </Card>
       ) : null}
 

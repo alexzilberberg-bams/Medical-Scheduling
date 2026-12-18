@@ -40,7 +40,17 @@ export function scheduleVisit(db: Database, input: ScheduleInput): { db: Databas
   if (input.requestId) {
     next = {
       ...next,
-      requests: next.requests.map((r) => (r.id === input.requestId ? { ...r, status: 'scheduled', visitId: visit.id } : r)),
+      requests: next.requests.map((r) =>
+        r.id === input.requestId
+          ? {
+              ...r,
+              status: 'scheduled',
+              visitId: visit.id,
+              scheduledAt: r.scheduledAt ?? new Date().toISOString(),
+              timeline: [...(r.timeline ?? []), { at: new Date().toISOString(), label: 'Visit scheduled' }],
+            }
+          : r,
+      ),
     };
   }
   next = recomputeDayTravel(next, visit.providerId, datePart(visit.start));
@@ -74,14 +84,35 @@ export function setVisitStatus(db: Database, visitId: ID, status: VisitStatus, e
         : v,
     ),
   };
+  if ((status === 'completed' || status === 'no_show') && old.requestId) {
+    const label = status === 'completed' ? 'Visit completed' : 'Visit missed, the office will call';
+    next = { ...next, requests: next.requests.map((r) => (r.id === old.requestId ? { ...r, timeline: [...(r.timeline ?? []), { at: new Date().toISOString(), label }] } : r)) };
+  }
   // A cancelled visit puts its request back in the inbox.
   if (status === 'cancelled' && old.requestId) {
     next = {
       ...next,
-      requests: next.requests.map((r) => (r.id === old.requestId ? { ...r, status: 'open', visitId: undefined } : r)),
+      requests: next.requests.map((r) =>
+        r.id === old.requestId
+          ? { ...r, status: 'open', visitId: undefined, timeline: [...(r.timeline ?? []), { at: new Date().toISOString(), label: 'Visit cancelled, the office will rebook' }] }
+          : r,
+      ),
     };
   }
   return recomputeDayTravel(next, old.providerId, datePart(old.start));
+}
+
+/** Provider taps "On my way" or "Arrived". Families with permission see it on the status page. */
+export function setVisitProgress(db: Database, visitId: ID, step: 'en_route' | 'arrived'): Database {
+  const now = new Date().toISOString();
+  const v = db.visits.find((x) => x.id === visitId);
+  if (!v) return db;
+  const label = step === 'en_route' ? 'Provider on the way' : 'Provider arrived';
+  return {
+    ...db,
+    visits: db.visits.map((x) => (x.id === visitId ? (step === 'en_route' ? { ...x, enRouteAt: now } : { ...x, arrivedAt: now, enRouteAt: x.enRouteAt ?? now }) : x)),
+    requests: db.requests.map((r) => (r.id === v.requestId ? { ...r, timeline: [...(r.timeline ?? []), { at: now, label }] } : r)),
+  };
 }
 
 export function defaultTravel(): ProviderType['travel'] {
