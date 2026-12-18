@@ -46,7 +46,7 @@ export default function Welcome() {
               <Muted style={{ marginTop: 4, marginBottom: 12 }}>
                 A sample home health agency with providers, visit types, a schedule and open requests, including family requests, an urgent visit and a repeating wound care series.
               </Muted>
-              <Button title="Open demo" icon="play" onPress={loadDemo} />
+              <Button title="Open demo" icon="play" onPress={() => loadDemo()} />
             </Card>
             <Card>
               <Body bold>See what patients and families see</Body>
@@ -58,7 +58,7 @@ export default function Welcome() {
                 kind="secondary"
                 icon="people-outline"
                 onPress={() => {
-                  if (!db.practices.length) loadDemo();
+                  if (!db.practices.length) loadDemo(false);
                   router.push('/family');
                 }}
               />

@@ -116,7 +116,7 @@ export default function Setup() {
         </Muted>
         <Row wrap style={{ gap: 8 }}>
           <Button title="Sign out" kind="secondary" icon="log-out-outline" onPress={signOut} />
-          {practice.id.startsWith('demo') ? <Button title="Reset demo data" kind="secondary" icon="refresh" onPress={loadDemo} /> : null}
+          {practice.id.startsWith('demo') ? <Button title="Reset demo data" kind="secondary" icon="refresh" onPress={() => loadDemo()} /> : null}
           {confirmReset ? (
             <>
               <Button title="Yes, erase everything" kind="danger" onPress={resetAll} />

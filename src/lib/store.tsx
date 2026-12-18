@@ -20,7 +20,8 @@ interface StoreValue {
   remove: (collection: CollectionName, id: ID) => void;
   signIn: (userId: ID) => void;
   signOut: () => void;
-  loadDemo: () => void;
+  /** Loads the demo practice; signs in as its admin unless signIn is false. */
+  loadDemo: (signIn?: boolean) => void;
   resetAll: () => void;
 }
 
@@ -94,7 +95,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setDb((d) => ({ ...d, [collection]: (d[collection] as { id: ID }[]).filter((r) => r.id !== id) })),
       signIn: (userId) => setDb((d) => ({ ...d, session: { userId } })),
       signOut: () => setDb((d) => ({ ...d, session: { userId: null } })),
-      loadDemo: () => setDb((d) => mergeDemo(d)),
+      loadDemo: (signIn = true) => setDb((d) => { const m = mergeDemo(d); return signIn ? m : { ...m, session: d.session }; }),
       resetAll: () => setDb(emptyDatabase()),
     }),
     [db, ready, transact],

@@ -40,7 +40,7 @@ export default function FamilyRequest() {
         <FCard>
           <FText bold size={20}>No practice is set up on this device yet.</FText>
           <FText muted style={{ marginTop: 6, marginBottom: 10 }}>Load the demo practice to try the family request form.</FText>
-          <FButton title="Load demo practice" onPress={loadDemo} />
+          <FButton title="Load demo practice" onPress={() => loadDemo(false)} />
         </FCard>
       </ScrollView>
     );

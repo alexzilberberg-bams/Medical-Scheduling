@@ -36,7 +36,7 @@ export default function Dashboard() {
     const past = visits.filter((v) => datePart(v.start) >= since && datePart(v.start) < t && v.status !== 'scheduled');
     const done = past.filter((v) => v.status === 'completed').length;
     const noShow = past.filter((v) => v.status === 'no_show').length;
-    const family = recent.filter((r) => r.requester && r.requester.relation !== 'patient').length;
+    const family = recent.filter((r) => r.requester && (r.requester.relation === 'family' || r.requester.relation === 'caregiver')).length;
     return { received: recent.length, scheduled: scheduled.length, avg, onTime, done, noShow, past: past.length, family };
   }, [requests, visits, t, practice]);
   const working = providers.filter((p) => p.active && p.availability[weekday(t)]);
