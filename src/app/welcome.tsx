@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { Text, View } from 'react-native';
 import { Body, Button, Card, Field, H1, H2, ListItem, Muted, Notice, Row, Screen, Spacer, colors } from '../components/ui';
@@ -9,6 +10,7 @@ const ROLE_LABEL = { admin: 'Office admin', scheduler: 'Scheduler', provider: 'P
 
 export default function Welcome() {
   const { db, transact, loadDemo, signIn } = useStore();
+  const router = useRouter();
   const [mode, setMode] = useState<'home' | 'create'>('home');
   const [form, setForm] = useState({ practiceName: '', adminName: '', email: '', phone: '', address: '' });
   const [error, setError] = useState('');
@@ -32,7 +34,7 @@ export default function Welcome() {
           </View>
           <View style={{ flex: 1 }}>
             <H1>Home Visit Scheduler</H1>
-            <Muted>Schedule home visits by provider, track travel, and pay your team.</Muted>
+            <Muted>Every home visit request handled: an owner, a due time, and a status the patient and family can see.</Muted>
           </View>
         </Row>
         <Spacer h={16} />
@@ -42,9 +44,24 @@ export default function Welcome() {
             <Card>
               <Body bold>Explore the demo practice</Body>
               <Muted style={{ marginTop: 4, marginBottom: 12 }}>
-                A sample home health practice with providers, visit types, a schedule and open requests.
+                A sample home health agency with providers, visit types, a schedule and open requests, including family requests, an urgent visit and a repeating wound care series.
               </Muted>
-              <Button title="Open demo" icon="play" onPress={loadDemo} />
+              <Button title="Open demo" icon="play" onPress={() => loadDemo()} />
+            </Card>
+            <Card>
+              <Body bold>See what patients and families see</Body>
+              <Muted style={{ marginTop: 4, marginBottom: 12 }}>
+                The request form for a patient, a family member in another state, or a caregiver, with larger text and a call-the-office option, and the status page that shows when the provider is on the way and arrives.
+              </Muted>
+              <Button
+                title="Open the family request form"
+                kind="secondary"
+                icon="people-outline"
+                onPress={() => {
+                  if (!db.practices.length) loadDemo(false);
+                  router.push('/family');
+                }}
+              />
             </Card>
             <Card>
               <Body bold>Set up your practice</Body>

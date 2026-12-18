@@ -37,12 +37,16 @@ export function buildDemoDatabase(): Database {
     phone: '(555) 010-2000',
     email: 'office@riverbend.example',
     location: { address: '100 Market Plaza, Suite 300', ...at(0, 0) },
-    specialties: ['Primary care', 'Geriatrics', 'Nursing', 'Wound care', 'Physical therapy'],
-    qualifications: ['BLS certified', 'IV certified', 'Wound care certified', 'Phlebotomy', 'Vaccine administration'],
+    specialties: ['Primary care', 'Geriatrics', 'Nursing', 'Wound care', 'Physical therapy', 'Home support'],
+    qualifications: ['BLS certified', 'IV certified', 'Wound care certified', 'Phlebotomy', 'Vaccine administration', 'Driver on file'],
     invoicePrefix: 'RB-',
     nextInvoiceNumber: 1,
     reminderTemplate:
       'Hi {patient}, this is {practice}. Reminder: {provider} will visit you on {date} at {time} for your {visitType}. Reply or call {phone} with questions.',
+    organizationType: 'home_health_agency',
+    allowNonMedical: false,
+    urgentResponseHours: 4,
+    routineResponseHours: 24,
     createdAt: new Date().toISOString(),
   });
   db.users.push(
@@ -64,6 +68,7 @@ export function buildDemoDatabase(): Database {
     { id: 'demo_pt_rn', practiceId: P, name: 'Registered Nurse', abbreviation: 'RN', payBasis: 'per_visit', rate: 85, defaultVisitMinutes: 40, bufferMinutes: 10, travel: travel({ flatPerVisit: 5 }), color: '#059669' },
     { id: 'demo_pt_ma', practiceId: P, name: 'Medical Assistant', abbreviation: 'MA', payBasis: 'per_hour', rate: 26, defaultVisitMinutes: 30, bufferMinutes: 5, travel: travel({ payTravelTime: true, travelHourlyRate: 20 }), color: '#d97706' },
     { id: 'demo_pt_pt', practiceId: P, name: 'Physical Therapist', abbreviation: 'PT', payBasis: 'per_visit', rate: 115, defaultVisitMinutes: 60, bufferMinutes: 10, travel: travel({}), color: '#db2777' },
+    { id: 'demo_pt_hca', practiceId: P, name: 'Home Care Aide (non-medical)', abbreviation: 'HCA', payBasis: 'per_hour', rate: 19, defaultVisitMinutes: 120, bufferMinutes: 10, travel: travel({ payTravelTime: true, travelHourlyRate: 15 }), color: '#64748b' },
   ];
   db.providerTypes.push(...types);
 
@@ -79,6 +84,7 @@ export function buildDemoDatabase(): Database {
     prov({ id: 'demo_pr_3', name: 'Priya Nair', credentials: 'RN', providerTypeId: 'demo_pt_rn', specialties: ['Nursing', 'Wound care'], qualifications: ['BLS certified', 'IV certified', 'Wound care certified'], phone: '(555) 010-1103', email: 'priya@riverbend.example', home: { address: '415 Elm Ct', ...at(0.01, 0.06) }, availability: weekdays('07:30', '15:30') }),
     prov({ id: 'demo_pr_4', name: 'Leo Brandt', credentials: 'RN', providerTypeId: 'demo_pt_rn', specialties: ['Nursing'], qualifications: ['BLS certified', 'Phlebotomy', 'Vaccine administration'], phone: '(555) 010-1104', email: 'leo@riverbend.example', home: { address: '77 Orchard Rd', ...at(-0.05, -0.05) }, availability: [null, { start: '10:00', end: '18:00' }, { start: '10:00', end: '18:00' }, null, { start: '10:00', end: '18:00' }, { start: '10:00', end: '18:00' }, { start: '09:00', end: '13:00' }] }),
     prov({ id: 'demo_pr_5', name: 'Ana Silva', credentials: 'CMA', providerTypeId: 'demo_pt_ma', specialties: ['Primary care'], qualifications: ['Phlebotomy', 'Vaccine administration'], phone: '(555) 010-1105', email: 'ana@riverbend.example', home: { address: '310 Birch Ln', ...at(0.02, -0.01) }, availability: weekdays('08:00', '16:00'), maxVisitsPerDay: 8 }),
+    prov({ id: 'demo_pr_7', name: 'Bea Turner', credentials: 'HCA', providerTypeId: 'demo_pt_hca', specialties: ['Home support'], qualifications: ['Driver on file'], phone: '(555) 010-1107', email: 'bea@riverbend.example', home: { address: '51 Poplar St', ...at(-0.012, 0.018) }, availability: weekdays('09:00', '17:00'), maxVisitsPerDay: 4 }),
     prov({ id: 'demo_pr_6', name: 'Marcus Lee', credentials: 'DPT', providerTypeId: 'demo_pt_pt', specialties: ['Physical therapy'], qualifications: ['BLS certified'], phone: '(555) 010-1106', email: 'marcus@riverbend.example', home: { address: '9 Summit Dr', ...at(0.06, 0.03) }, availability: weekdays('08:30', '16:30'), maxVisitsPerDay: 6 }),
   );
   db.users.push(
@@ -103,6 +109,8 @@ export function buildDemoDatabase(): Database {
     vt({ id: 'demo_vt_vitals', name: 'Vitals & medication review', specialty: '', providerTypeIds: ['demo_pt_ma', 'demo_pt_rn'], requiredQualifications: [] }),
     vt({ id: 'demo_vt_pteval', name: 'PT evaluation', specialty: 'Physical therapy', providerTypeIds: ['demo_pt_pt'], requiredQualifications: [], durationMinutes: 75 }),
     vt({ id: 'demo_vt_ptsess', name: 'PT session', specialty: 'Physical therapy', providerTypeIds: ['demo_pt_pt'], requiredQualifications: [] }),
+    vt({ id: 'demo_vt_ride', name: 'Ride to an appointment', specialty: 'Home support', providerTypeIds: ['demo_pt_hca'], requiredQualifications: ['Driver on file'], durationMinutes: 120, description: 'Drive to and from a medical appointment, and wait.', category: 'non_medical' }),
+    vt({ id: 'demo_vt_errands', name: 'Errands and light housekeeping', specialty: 'Home support', providerTypeIds: ['demo_pt_hca'], requiredQualifications: [], durationMinutes: 120, description: 'Groceries, pharmacy pickup, laundry and tidying.', category: 'non_medical' }),
   );
 
   const patients: [string, string, number, number][] = [
@@ -213,6 +221,54 @@ export function buildDemoDatabase(): Database {
     req(5, 10, 'demo_vt_iv', next2, 'any', 'Antibiotic infusion, day 1 of 5.', 'manual'),
     req(6, 6, 'demo_vt_vacc', next1, 'afternoon', 'Flu shot.'),
   );
+
+  // Owners, due times, who asked, urgency and series on the demo requests.
+  const hoursAgo = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
+  const due = (created: string, urgent: boolean) => new Date(new Date(created).getTime() + (urgent ? 4 : 24) * 3600_000).toISOString();
+  const tweak = (id: string, created: number, extra: Partial<VisitRequest>) => {
+    const r = db.requests.find((x) => x.id === id)!;
+    const createdAt = hoursAgo(created);
+    Object.assign(r, { createdAt, dueAt: due(createdAt, extra.urgency === 'urgent'), urgency: 'routine', timeline: [{ at: createdAt, label: 'Request received' }] }, extra);
+  };
+  tweak('demo_req_1', 3, { ownerUserId: 'demo_usr_sched' });
+  tweak('demo_req_2', 26, { ownerUserId: 'demo_usr_sched', recurrence: { everyDays: 3.5, count: 6, sameProvider: true }, reason: 'Pressure wound on left heel, dressing change twice a week for 3 weeks.' });
+  tweak('demo_req_3', 1, { ownerUserId: 'demo_usr_admin' });
+  tweak('demo_req_4', 5, {
+    requester: { relation: 'clinician', name: 'Dr. Anita Patel', relationship: "Orthopedic surgeon's office", phone: '(555) 010-4400', email: 'referrals@ortho.example', contactPreference: 'call', patientPermission: true, notifyOnArrival: false, remote: false },
+  });
+  tweak('demo_req_5', 1, { ownerUserId: 'demo_usr_admin', urgency: 'urgent', urgentReason: 'Antibiotic infusion has to start today.', triagedBy: 'Priya Nair, RN' });
+  tweak('demo_req_6', 30, {});
+  const fam = (i: number, patient: number, type: string, date: string, created: number, extra: Partial<VisitRequest>) => {
+    const r = req(i, patient, type, date, 'any', '', 'manual');
+    const createdAt = hoursAgo(created);
+    db.requests.push({ ...r, source: 'family_form', externalId: undefined, createdAt, dueAt: due(createdAt, extra.urgency === 'urgent'), urgency: 'routine', timeline: [{ at: createdAt, label: 'Request received' }], ...extra });
+  };
+  fam(7, 9, 'demo_vt_vitals', next1, 22, {
+    reason: 'Mom is home from the hospital and needs her blood pressure and medicines checked.',
+    preferredWindow: 'morning',
+    ownerUserId: 'demo_usr_sched',
+    requester: { relation: 'family', name: 'Karen Evans', relationship: 'Daughter', phone: '(555) 010-5001', email: 'karen@example.com', contactPreference: 'text', patientPermission: true, notifyOnArrival: true, remote: true },
+  });
+  fam(8, 11, 'demo_vt_sick', next1, 0.7, {
+    reason: 'Fever since last night and she is not eating.',
+    urgency: 'urgent',
+    urgentReason: 'Fever since last night and not eating (asked as urgent by her son).',
+    prefersCall: true,
+    requester: { relation: 'family', name: 'Daniel Sullivan', relationship: 'Son', phone: '(555) 010-5002', email: 'daniel@example.com', contactPreference: 'call', patientPermission: false, notifyOnArrival: false, remote: true },
+  });
+  fam(9, 2, 'demo_vt_postop', next2, 2, {
+    reason: 'Hand surgery last week, incision check.',
+    ownerUserId: 'demo_usr_sched',
+    requester: { relation: 'caregiver', name: 'Lupe Ramirez', relationship: 'Home aide', phone: '(555) 010-5003', email: '', contactPreference: 'call', patientPermission: true, notifyOnArrival: false, remote: false },
+  });
+  // Karen's request for her mother is already booked for this morning.
+  const r7 = db.requests.find((x) => x.id === 'demo_req_7')!;
+  const v18 = db.visits.find((x) => x.id === 'demo_vis_18')!;
+  v18.requestId = r7.id;
+  r7.status = 'scheduled';
+  r7.visitId = v18.id;
+  r7.scheduledAt = hoursAgo(20);
+  r7.timeline = [...(r7.timeline ?? []), { at: r7.scheduledAt, label: 'Visit scheduled' }];
 
   // Mark the requests that already have visits as scheduled.
   let out: Database = db;

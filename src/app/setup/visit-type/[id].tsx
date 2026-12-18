@@ -48,7 +48,18 @@ export default function VisitTypeEditor() {
       {error ? <Notice tone="danger" text={error} /> : null}
       <Card>
         <Field label="Name" value={v.name} onChangeText={(t) => set('name', t)} placeholder="e.g. Wound care" hint="Bookings from Visit Connect are matched to visit types by this name." />
-        <Field label="Description" value={v.description} onChangeText={(t) => set('description', t)} multiline />
+        <Field label="Description" value={v.description} onChangeText={(t) => set('description', t)} multiline hint="Patients and families see this on the request form." />
+        {practice.allowNonMedical || v.category === 'non_medical' ? (
+          <Chips
+            label="Category"
+            options={[
+              { value: 'medical', label: 'Medical' },
+              { value: 'non_medical', label: 'Non-medical help' },
+            ]}
+            value={v.category ?? 'medical'}
+            onChange={(c: 'medical' | 'non_medical') => set('category', c)}
+          />
+        ) : null}
         <NumberField
           label="Visit length (min)"
           value={v.durationMinutes}

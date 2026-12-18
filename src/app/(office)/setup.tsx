@@ -40,6 +40,7 @@ export default function Setup() {
           onPress={() => router.push('/setup/practice')}
         />
         <ListItem title="Team and sign-ins" subtitle="Office staff and provider app access" onPress={() => router.push('/setup/team')} />
+        <ListItem title="Patient and family request form" subtitle="What patients, family and caregivers see when they ask for a visit" onPress={() => router.push('/family')} />
       </Section>
 
       <Section
@@ -91,10 +92,10 @@ export default function Setup() {
         onAdd={() => router.push('/setup/visit-type/new')}
       >
         {visitTypes.length ? (
-          visitTypes.map((v) => (
+          visitTypes.filter((v) => practice.allowNonMedical || v.category !== 'non_medical').map((v) => (
             <ListItem
               key={v.id}
-              title={v.name}
+              title={v.category === 'non_medical' ? `${v.name} (non-medical)` : v.name}
               subtitle={`${v.specialty || 'Any specialty'} · ${v.providerTypeIds.map((id) => types.find((t) => t.id === id)?.abbreviation).filter(Boolean).join(', ') || 'any provider type'}${v.requiredQualifications.length ? ` · needs ${v.requiredQualifications.join(', ')}` : ''}`}
               onPress={() => router.push(`/setup/visit-type/${v.id}`)}
             />
@@ -115,7 +116,7 @@ export default function Setup() {
         </Muted>
         <Row wrap style={{ gap: 8 }}>
           <Button title="Sign out" kind="secondary" icon="log-out-outline" onPress={signOut} />
-          {practice.id.startsWith('demo') ? <Button title="Reset demo data" kind="secondary" icon="refresh" onPress={loadDemo} /> : null}
+          {practice.id.startsWith('demo') ? <Button title="Reset demo data" kind="secondary" icon="refresh" onPress={() => loadDemo()} /> : null}
           {confirmReset ? (
             <>
               <Button title="Yes, erase everything" kind="danger" onPress={resetAll} />

@@ -2,9 +2,10 @@ import { Stack, useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { Pressable, Text } from 'react-native';
 import { LocationField } from '../../components/LocationField';
-import { Button, Card, Field, H2, Muted, Notice, NumberField, Row, Screen, colors } from '../../components/ui';
+import { Button, Card, Chips, Field, H2, Muted, Notice, NumberField, Row, Screen, Toggle, colors } from '../../components/ui';
+import { DEFAULT_ROUTINE_HOURS, DEFAULT_URGENT_HOURS } from '../../lib/requests';
 import { usePractice, useStore } from '../../lib/store';
-import type { Practice } from '../../lib/types';
+import type { OrganizationType, Practice } from '../../lib/types';
 
 function TagList({ items, onRemove }: { items: string[]; onRemove: (s: string) => void }) {
   return (
@@ -44,6 +45,35 @@ export default function PracticeEditor() {
           <Field label="Email" value={p.email} onChangeText={(v) => set('email', v)} autoCapitalize="none" style={{ flex: 1, minWidth: 160 }} />
         </Row>
         <LocationField label="Office address" value={p.location} onChange={(v) => set('location', v)} />
+      </Card>
+
+      <H2>Who you are</H2>
+      <Card>
+        <Chips
+          label="Type of organization"
+          options={[
+            { value: 'house_call_practice', label: 'Medical practice that makes house calls' },
+            { value: 'home_health_agency', label: 'Home health agency' },
+            { value: 'home_care_agency', label: 'Non-medical home care company' },
+          ]}
+          value={p.organizationType ?? 'home_health_agency'}
+          onChange={(v: OrganizationType) => set('organizationType', v)}
+        />
+        <Toggle
+          label="Offer non-medical help"
+          hint="Rides to appointments, errands, light housekeeping. These use different staff and are usually paid differently, so they show as their own category."
+          value={!!p.allowNonMedical}
+          onChange={(v) => set('allowNonMedical', v)}
+        />
+      </Card>
+
+      <H2>Response times</H2>
+      <Card>
+        <Muted style={{ marginBottom: 8 }}>Every request gets a due time from these. Overdue requests are flagged in the inbox.</Muted>
+        <Row wrap style={{ gap: 10 }}>
+          <NumberField label="Urgent: schedule within (hours)" value={p.urgentResponseHours ?? DEFAULT_URGENT_HOURS} onChange={(v) => set('urgentResponseHours', Math.max(1, v ?? DEFAULT_URGENT_HOURS))} style={{ flex: 1, minWidth: 180 }} />
+          <NumberField label="Routine: schedule within (hours)" value={p.routineResponseHours ?? DEFAULT_ROUTINE_HOURS} onChange={(v) => set('routineResponseHours', Math.max(1, v ?? DEFAULT_ROUTINE_HOURS))} style={{ flex: 1, minWidth: 180 }} />
+        </Row>
       </Card>
 
       <H2>Specialties</H2>

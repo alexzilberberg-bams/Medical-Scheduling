@@ -20,11 +20,25 @@ interface StoreValue {
   remove: (collection: CollectionName, id: ID) => void;
   signIn: (userId: ID) => void;
   signOut: () => void;
-  loadDemo: () => void;
+  /** Loads the demo practice; signs in as its admin unless signIn is false. */
+  loadDemo: (signIn?: boolean) => void;
   resetAll: () => void;
 }
 
 const StoreContext = createContext<StoreValue | null>(null);
+
+/** Replaces any earlier demo practice with a fresh one and keeps practices the user created. Signs in as the demo admin. */
+function mergeDemo(d: Database): Database {
+  const demo = buildDemoDatabase();
+  const keep = <C extends CollectionName>(c: C) =>
+    (d[c] as { practiceId?: ID; id: ID }[]).filter((r) => (c === 'practices' ? !r.id.startsWith('demo') : !(r.practiceId ?? '').startsWith('demo')));
+  const merged: Database = { ...demo };
+  (Object.keys(demo) as (keyof Database)[]).forEach((k) => {
+    if (k === 'version' || k === 'session') return;
+    (merged as any)[k] = [...keep(k as CollectionName), ...(demo as any)[k]];
+  });
+  return merged;
+}
 
 export function upsertIn<C extends CollectionName>(db: Database, collection: C, record: RecordOf<C>): Database {
   const list = db[collection] as RecordOf<C>[];
@@ -44,7 +58,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const raw = await AsyncStorage.getItem(STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw) as Database;
-          if (parsed.version === DB_VERSION) setDb(parsed);
+          if (parsed.version === DB_VERSION) {
+            // A demo practice saved before the Dec 2026 update gets the new demo
+            // data (family requests, urgent visit, series); other practices stay as they are.
+            const oldDemo = parsed.practices.some((p) => p.id === 'demo_prc' && !p.organizationType);
+            if (oldDemo) {
+              const merged = mergeDemo(parsed);
+              const keepSession = merged.users.some((u) => u.id === parsed.session.userId);
+              setDb({ ...merged, session: keepSession ? parsed.session : merged.session });
+            } else setDb(parsed);
+          }
         }
       } catch {
         // Corrupt or unavailable storage: start empty.
@@ -72,21 +95,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setDb((d) => ({ ...d, [collection]: (d[collection] as { id: ID }[]).filter((r) => r.id !== id) })),
       signIn: (userId) => setDb((d) => ({ ...d, session: { userId } })),
       signOut: () => setDb((d) => ({ ...d, session: { userId: null } })),
-      loadDemo: () =>
-        setDb((d) => {
-          const demo = buildDemoDatabase();
-          // Replace any earlier demo practice, keep practices the user created.
-          const keep = <C extends CollectionName>(c: C) =>
-            (d[c] as { practiceId?: ID; id: ID }[]).filter((r) =>
-              c === 'practices' ? !r.id.startsWith('demo') : !(r.practiceId ?? '').startsWith('demo'),
-            );
-          const merged: Database = { ...demo };
-          (Object.keys(demo) as (keyof Database)[]).forEach((k) => {
-            if (k === 'version' || k === 'session') return;
-            (merged as any)[k] = [...keep(k as CollectionName), ...(demo as any)[k]];
-          });
-          return merged;
-        }),
+      loadDemo: (signIn = true) => setDb((d) => { const m = mergeDemo(d); return signIn ? m : { ...m, session: d.session }; }),
       resetAll: () => setDb(emptyDatabase()),
     }),
     [db, ready, transact],

@@ -33,7 +33,7 @@ for (const file of walk(out)) {
   if (file.endsWith('index.html')) {
     const base = `<script>document.write('<base href="'+location.href.split('#')[0].split('?')[0].replace(/[^/]*$/,'')+'">')</script>`;
     const search =
-      '<meta name="claude:search" content="A scheduling app for home visit medical practices. Office staff set up provider types with pay rates, visit lengths and travel allowances, match visit requests to qualified providers by travel time, and generate provider invoices and travel reimbursement PDFs. Includes a demo practice.">';
+      '<meta name="claude:search" content="A request and scheduling app for practices and agencies that send providers to patients&#39; homes. Patients, family members and caregivers request visits; office staff own each request with a due time, triage urgent ones, book repeating series and match visits to qualified providers by travel time; families follow a status page. Also provider pay, invoices and travel reimbursement PDFs, with a demo practice.">';
     s = s.replace('<meta charset="utf-8" />', `<meta charset="utf-8" />\n    ${base}`).replace('</title>', `</title>\n    ${search}`);
   }
   writeFileSync(file, s);

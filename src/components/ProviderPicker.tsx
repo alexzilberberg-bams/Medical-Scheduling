@@ -12,6 +12,8 @@ export interface BookInput {
   start: string;
   durationMinutes: number;
   overrideReason?: string;
+  /** Visits to move back to the inbox to make room (urgent requests). */
+  bumpVisitIds?: ID[];
 }
 
 export function ProviderPicker({
@@ -21,6 +23,7 @@ export function ProviderPicker({
   initialWindow,
   excludeVisitId,
   bookLabel = 'Book visit',
+  urgent = false,
   onBook,
 }: {
   patient: Patient;
@@ -29,6 +32,8 @@ export function ProviderPicker({
   initialWindow: PreferredWindow;
   excludeVisitId?: ID;
   bookLabel?: string;
+  /** Urgent: sort by soonest arrival and allow moving overlapping routine visits. */
+  urgent?: boolean;
   onBook: (input: BookInput) => void;
 }) {
   const { db } = useStore();
@@ -51,8 +56,16 @@ export function ProviderPicker({
       }),
     [db, practice.id, visitType, patient.location, date, window, required, excludeVisitId],
   );
-  const eligible = suggestions.filter((s) => s.eligibility.eligible);
-  const shown = showAll ? suggestions : eligible;
+  const sorted = urgent
+    ? suggestions.slice().sort((a, b) => {
+        const rank = (s: Suggestion) => (s.eligibility.eligible ? 0 : 2) + (s.slot ? 0 : 1);
+        if (rank(a) !== rank(b)) return rank(a) - rank(b);
+        if (a.slot && b.slot) return a.slot.start.localeCompare(b.slot.start) || a.slot.travelInMinutes - b.slot.travelInMinutes;
+        return 0;
+      })
+    : suggestions;
+  const eligible = sorted.filter((s) => s.eligibility.eligible);
+  const shown = showAll ? sorted : eligible;
   const specialtyOverridden = specialty !== undefined && specialty !== visitType.specialty;
 
   return (
@@ -96,7 +109,10 @@ export function ProviderPicker({
       </Card>
 
       <Muted style={{ marginBottom: 8 }}>
-        {eligible.length} matching provider{eligible.length === 1 ? '' : 's'}. Sorted by earliest day, then least extra driving.
+        {eligible.length} matching provider{eligible.length === 1 ? '' : 's'}.{' '}
+        {urgent
+          ? 'Urgent: sorted by who can get there soonest. To fit someone in today, open a provider, type a time and move the visits that overlap.'
+          : 'Sorted by earliest day, then least extra driving.'}
       </Muted>
       {shown.length ? (
         shown.map((s) => (
@@ -108,6 +124,7 @@ export function ProviderPicker({
             forceReason={specialtyOverridden}
             bookLabel={bookLabel}
             excludeVisitId={excludeVisitId}
+            urgent={urgent}
             onBook={onBook}
           />
         ))
@@ -134,6 +151,7 @@ function SuggestionCard({
   forceReason,
   bookLabel,
   excludeVisitId,
+  urgent,
   onBook,
 }: {
   s: Suggestion;
@@ -142,9 +160,11 @@ function SuggestionCard({
   forceReason: boolean;
   bookLabel: string;
   excludeVisitId?: ID;
+  urgent?: boolean;
   onBook: (input: BookInput) => void;
 }) {
   const { db } = useStore();
+  const [bump, setBump] = useState(false);
   const [time, setTime] = useState(s.slot ? minutesToHhmm(s.slot.startMinutes) : '09:00');
   const [duration, setDuration] = useState<number | undefined>(s.duration);
   const [reason, setReason] = useState('');
@@ -203,6 +223,25 @@ function SuggestionCard({
             <NumberField label="Minutes" value={duration} onChange={setDuration} style={{ flex: 1, minWidth: 90 }} />
           </Row>
           {conflicts.length ? <Notice tone="danger" text={`Overlaps ${conflicts.length} other visit${conflicts.length > 1 ? 's' : ''} for ${s.provider.name}.`} /> : null}
+          {urgent && conflicts.length ? (
+            <View style={{ marginBottom: 8 }}>
+              {conflicts.map((c) => {
+                const p = db.patients.find((x) => x.id === c.patientId);
+                const vt = db.visitTypes.find((x) => x.id === c.visitTypeId);
+                return (
+                  <Muted key={c.id}>
+                    · {formatTime(c.start)} {p?.name ?? 'Patient'}, {vt?.name ?? 'visit'}
+                  </Muted>
+                );
+              })}
+              <Toggle
+                label="Move these visits back to the inbox"
+                hint="Each one is cancelled and goes back to Requests to rebook. Call those patients; their status page says the office will call."
+                value={bump}
+                onChange={setBump}
+              />
+            </View>
+          ) : null}
           {needsReason ? (
             <Field label="Reason for override (required)" value={reason} onChangeText={setReason} placeholder="e.g. Patient asked for this provider" />
           ) : null}
@@ -216,6 +255,7 @@ function SuggestionCard({
                 start,
                 durationMinutes: duration!,
                 overrideReason: needsReason ? reason.trim() : undefined,
+                bumpVisitIds: urgent && bump ? conflicts.map((c) => c.id) : undefined,
               })
             }
           />

@@ -1,0 +1,232 @@
+import { scheduleVisit, setVisitStatus, type ScheduleInput } from './actions';
+import { conflictsFor, findSlotOnDay, suggestProviders, visitDuration } from './scheduling';
+import type { Database, ID, Practice, Recurrence, StatusEvent, Urgency, User, Visit, VisitRequest } from './types';
+import { addDays, datePart, formatDate, formatTime, minutesToHhmm, newId, timePart } from './util';
+
+// Request handling: every request has an owner, a due time and a status the
+// patient and approved family can see.
+
+export const DEFAULT_URGENT_HOURS = 4;
+export const DEFAULT_ROUTINE_HOURS = 24;
+
+export function responseHours(practice: Practice, urgency: Urgency | undefined): number {
+  return urgency === 'urgent'
+    ? practice.urgentResponseHours ?? DEFAULT_URGENT_HOURS
+    : practice.routineResponseHours ?? DEFAULT_ROUTINE_HOURS;
+}
+
+export function dueAtFor(practice: Practice, urgency: Urgency | undefined, createdAt: string): string {
+  return new Date(new Date(createdAt).getTime() + responseHours(practice, urgency) * 3600_000).toISOString();
+}
+
+/** Due time, falling back to the practice's response time for older requests. */
+export function dueOf(practice: Practice, r: VisitRequest): string {
+  return r.dueAt ?? dueAtFor(practice, r.urgency, r.createdAt);
+}
+
+export function isOverdue(practice: Practice, r: VisitRequest, now = new Date()): boolean {
+  return r.status === 'open' && new Date(dueOf(practice, r)).getTime() < now.getTime();
+}
+
+/** "Due in 2 h 10 min", "Overdue by 35 min". */
+export function dueLabel(practice: Practice, r: VisitRequest, now = new Date()): string {
+  const diff = Math.round((new Date(dueOf(practice, r)).getTime() - now.getTime()) / 60000);
+  const fmt = (m: number) => {
+    const a = Math.abs(m);
+    if (a >= 48 * 60) return `${Math.round(a / (24 * 60))} days`;
+    if (a >= 60) return `${Math.floor(a / 60)} h${a % 60 ? ` ${a % 60} min` : ''}`;
+    return `${a} min`;
+  };
+  return diff >= 0 ? `Due in ${fmt(diff)}` : `Overdue by ${fmt(diff)}`;
+}
+
+export function withEvent(r: VisitRequest, label: string, at = new Date().toISOString()): VisitRequest {
+  return { ...r, timeline: [...(r.timeline ?? []), { at, label }] };
+}
+
+export type FamilyStage = 'received' | 'scheduled' | 'on_the_way' | 'arrived' | 'completed' | 'cancelled' | 'missed';
+
+export interface FamilyStatus {
+  stage: FamilyStage;
+  headline: string;
+  detail: string;
+}
+
+/** Plain-language status for the patient and approved family. Uses first names only. */
+export function familyStatus(practice: Practice, r: VisitRequest, visit: Visit | undefined, providerName: string | undefined): FamilyStatus {
+  const parts = (providerName ?? '').trim().split(/\s+/).filter(Boolean);
+  const first = !parts.length ? 'Your provider' : parts[0] === 'Dr.' ? `Dr. ${parts[parts.length - 1]}` : parts[0];
+  if (r.status === 'cancelled') return { stage: 'cancelled', headline: 'Request cancelled', detail: `Call ${practice.name} at ${practice.phone} if you still need a visit.` };
+  if (!visit || r.status === 'open') {
+    const urgent = r.urgency === 'urgent';
+    return {
+      stage: 'received',
+      headline: 'Request received',
+      detail: urgent
+        ? r.triagedBy
+          ? `The office marked this urgent and aims to schedule it within ${responseHours(practice, 'urgent')} hours.`
+          : `You asked for an urgent visit. A nurse or provider will review it and call, aiming within ${responseHours(practice, 'urgent')} hours. For an emergency, call 911.`
+        : `The office will schedule it and confirm here${r.requester?.contactPreference === 'call' || r.prefersCall ? ', and by phone' : ''}.`,
+    };
+  }
+  const when = `${formatDate(datePart(visit.start), { weekday: true })} at ${formatTime(visit.start)}`;
+  if (visit.status === 'completed') return { stage: 'completed', headline: 'Visit completed', detail: `${first} finished the visit${visit.completedAt ? ` at ${formatTime(toLocalHm(visit.completedAt))}` : ''}.` };
+  if (visit.status === 'cancelled') return { stage: 'cancelled', headline: 'Visit cancelled', detail: 'The office will contact you to rebook.' };
+  if (visit.status === 'no_show') return { stage: 'missed', headline: 'Visit missed', detail: `${first} couldn't complete the visit. The office will call you.` };
+  if (visit.arrivedAt) return { stage: 'arrived', headline: `${first} has arrived`, detail: `Arrived at ${formatTime(toLocalHm(visit.arrivedAt))}.` };
+  if (visit.enRouteAt) return { stage: 'on_the_way', headline: `${first} is on the way`, detail: `Expected around ${formatTime(addMin(toLocalHm(visit.enRouteAt), visit.travelMinutes || 20))}.` };
+  return { stage: 'scheduled', headline: 'Visit scheduled', detail: `${first} will visit ${when}.` };
+}
+
+function toLocalHm(iso: string): string {
+  const d = new Date(iso);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+function addMin(hhmm: string, m: number): string {
+  const [h, mi] = hhmm.split(':').map(Number);
+  return minutesToHhmm(h * 60 + mi + m);
+}
+
+/** People on staff who can own requests. */
+export function owners(users: User[], practiceId: ID): User[] {
+  return users.filter((u) => u.practiceId === practiceId && u.role !== 'provider');
+}
+
+export function recurrenceLabel(r: Recurrence): string {
+  const every =
+    r.everyDays === 1 ? 'daily' : r.everyDays === 3.5 ? 'twice a week' : r.everyDays === 7 ? 'weekly' : r.everyDays === 14 ? 'every 2 weeks' : `every ${r.everyDays} days`;
+  return `${r.count} visits, ${every}${r.sameProvider ? ', same provider' : ''}`;
+}
+
+/** Target date of the i-th visit (0-based) in a series. */
+export function seriesDate(first: string, r: Recurrence, i: number): string {
+  if (r.everyDays === 3.5) return addDays(first, Math.floor(i / 2) * 7 + (i % 2 ? 3 : 0));
+  return addDays(first, Math.round(i * r.everyDays));
+}
+
+export interface SeriesResult {
+  db: Database;
+  firstVisitId: ID;
+  booked: number;
+  sameProvider: number;
+  leftOpen: number;
+}
+
+/**
+ * Books the first visit at the chosen time, then the rest of the series:
+ * same provider at the same time when free, else that provider's earliest
+ * open time that day (or the next two days), else the best other match, else
+ * an open request in the inbox for the office to place by hand.
+ */
+export function scheduleSeries(db: Database, input: ScheduleInput, request: VisitRequest, recurrence: Recurrence): SeriesResult {
+  const seriesId = newId('ser_');
+  const count = Math.max(1, Math.min(30, Math.round(recurrence.count)));
+  const first = scheduleVisit(db, input);
+  let next = tagSeries(first.db, first.visit.id, seriesId, 1, count);
+  let booked = 1;
+  let same = 1;
+  let leftOpen = 0;
+  const visitType = next.visitTypes.find((v) => v.id === request.visitTypeId);
+  const patient = next.patients.find((p) => p.id === request.patientId);
+  const firstDate = datePart(input.start);
+  const time = timePart(input.start);
+  for (let i = 1; i < count; i++) {
+    const target = seriesDate(firstDate, recurrence, i);
+    let placed: { providerId: ID; start: string; duration: number } | null = null;
+    const provider = next.providers.find((p) => p.id === input.providerId);
+    const type = provider ? next.providerTypes.find((t) => t.id === provider.providerTypeId) : undefined;
+    if (recurrence.sameProvider && provider && patient) {
+      const duration = input.durationMinutes;
+      const exact = `${target}T${time}`;
+      const hours = provider.availability[new Date(`${target}T12:00`).getDay()];
+      if (hours && hours.start <= time && !conflictsFor(next, provider.id, exact, duration).length) {
+        placed = { providerId: provider.id, start: exact, duration };
+      } else {
+        for (let d = 0; d <= 2 && !placed; d++) {
+          const res = findSlotOnDay(next, provider, type, addDays(target, d), duration, patient.location, 'any');
+          if (res.slot) placed = { providerId: provider.id, start: res.slot.start, duration };
+        }
+      }
+      if (placed) same++;
+    }
+    if (!placed && visitType && patient) {
+      const best = suggestProviders(next, input.practiceId, visitType, patient.location, { date: target, window: request.preferredWindow, lookAheadDays: 2 }).find(
+        (s) => s.eligibility.eligible && s.slot,
+      );
+      if (best?.slot) placed = { providerId: best.provider.id, start: best.slot.start, duration: visitDuration(visitType, best.provider, best.type) };
+      if (placed && placed.providerId === input.providerId) same++;
+    }
+    if (placed) {
+      const res = scheduleVisit(next, { practiceId: input.practiceId, patientId: input.patientId, visitTypeId: input.visitTypeId, providerId: placed.providerId, start: placed.start, durationMinutes: placed.duration, notes: input.notes });
+      next = tagSeries(res.db, res.visit.id, seriesId, i + 1, count);
+      booked++;
+    } else {
+      const open: VisitRequest = withEvent(
+        {
+          ...request,
+          id: newId('req_'),
+          status: 'open',
+          visitId: undefined,
+          preferredDate: target,
+          recurrence: undefined,
+          seriesId,
+          reason: `Visit ${i + 1} of ${count} in a series. ${request.reason}`.trim(),
+          createdAt: new Date().toISOString(),
+          scheduledAt: undefined,
+          timeline: [],
+        },
+        'Request received',
+      );
+      next = { ...next, requests: [...next.requests, open] };
+      leftOpen++;
+    }
+  }
+  next = { ...next, requests: next.requests.map((r) => (r.id === request.id ? { ...r, seriesId } : r)) };
+  return { db: next, firstVisitId: first.visit.id, booked, sameProvider: same, leftOpen };
+}
+
+function tagSeries(db: Database, visitId: ID, seriesId: ID, index: number, count: number): Database {
+  return { ...db, visits: db.visits.map((v) => (v.id === visitId ? { ...v, seriesId, seriesIndex: index, seriesCount: count } : v)) };
+}
+
+/**
+ * Makes room for an urgent visit: each overlapping visit is cancelled and its
+ * request goes back to the inbox (a request is created for visits booked
+ * without one), so nothing is lost.
+ */
+export function bumpVisits(db: Database, visitIds: ID[], reason: string): Database {
+  let next = db;
+  for (const id of visitIds) {
+    const v = next.visits.find((x) => x.id === id);
+    if (!v || v.status !== 'scheduled') continue;
+    if (!v.requestId) {
+      const req: VisitRequest = withEvent(
+        {
+          id: newId('req_'),
+          practiceId: v.practiceId,
+          source: 'manual',
+          patientId: v.patientId,
+          visitTypeId: v.visitTypeId,
+          preferredDate: datePart(v.start),
+          preferredWindow: 'any',
+          reason: `Moved to make room for an urgent visit. ${v.notes}`.trim(),
+          status: 'scheduled',
+          visitId: v.id,
+          createdAt: new Date().toISOString(),
+          urgency: 'routine',
+        },
+        'Request received',
+      );
+      next = { ...next, requests: [...next.requests, req], visits: next.visits.map((x) => (x.id === v.id ? { ...x, requestId: req.id } : x)) };
+    }
+    next = setVisitStatus(next, id, 'cancelled', { notes: `${v.notes ? v.notes + ' · ' : ''}Bumped: ${reason}` });
+    const reqId = next.visits.find((x) => x.id === id)?.requestId;
+    next = {
+      ...next,
+      requests: next.requests.map((r) =>
+        r.id === reqId ? withEvent({ ...r, reason: r.reason.startsWith('Moved') ? r.reason : `Moved to make room for an urgent visit. ${r.reason}`.trim() }, 'The office needs to move your visit and will call you') : r,
+      ),
+    };
+  }
+  return next;
+}

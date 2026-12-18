@@ -15,6 +15,8 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!ready) return;
     const inWelcome = first === 'welcome';
+    // The patient and family pages work without staff sign-in.
+    if (first === 'family') return;
     if (!user && !inWelcome) router.replace('/welcome');
     else if (user && (inWelcome || !first)) router.replace(user.role === 'provider' ? '/today' : '/dashboard');
     else if (user?.role === 'provider' && first === '(office)') router.replace('/today');
@@ -43,6 +45,8 @@ export default function RootLayout() {
             <Stack.Screen name="welcome" options={{ headerShown: false }} />
             <Stack.Screen name="(office)" options={{ headerShown: false }} />
             <Stack.Screen name="(provider)" options={{ headerShown: false }} />
+            <Stack.Screen name="family/index" options={{ title: 'Request a home visit' }} />
+            <Stack.Screen name="family/status/[id]" options={{ title: 'Visit status' }} />
           </Stack>
         </AuthGate>
       </StoreProvider>
