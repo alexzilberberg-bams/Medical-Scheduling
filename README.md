@@ -41,10 +41,18 @@ One Expo (React Native) codebase runs as a web app and as iPhone and Android app
   visit cap, and their own rate or visit length if different from their type.
 - Visit types mapped to a default specialty, allowed provider types and required
   qualifications. Schedulers can override the specialty for a booking.
+- First visits and follow-ups: a visit type can send the first visit to one set of
+  provider types (e.g. physicians) and follow-ups to another (e.g. PA, RN, MA).
+  Pay follows whoever does the visit. See `src/lib/stages.ts`.
 - Patients with home address and access notes. "Find on map" looks up coordinates.
 
 **Scheduling** (Requests and Schedule tabs)
-- Requests inbox (manual or imported from Visit Connect).
+- Requests inbox (manual or imported from Visit Connect). Each request shows which
+  provider types it goes to.
+- "Assign to" on a request: change the kind of visit, or switch between first visit
+  and follow-up. The app sets this from the patient's earlier visits of the same
+  type or specialty; after 12 months without one (set in Practice details) the
+  patient counts as new again. In a series, follow-ups are handed to one follow-up provider.
 - For each request the app lists matching providers with their earliest open
   slot, drive time, extra driving added to their day and estimated pay. Turning
   on "Show providers who don't match" allows an override, with a required reason.

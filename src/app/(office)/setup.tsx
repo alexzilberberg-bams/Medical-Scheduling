@@ -88,7 +88,7 @@ export default function Setup() {
 
       <Section
         title="Visit types"
-        hint="Map each visit type to a default specialty and the provider types allowed. Schedulers can override per booking."
+        hint="Map each visit type to a default specialty and the provider types allowed. Follow-ups can go to different types than the first visit. Schedulers can override per booking."
         onAdd={() => router.push('/setup/visit-type/new')}
       >
         {visitTypes.length ? (
@@ -96,7 +96,7 @@ export default function Setup() {
             <ListItem
               key={v.id}
               title={v.category === 'non_medical' ? `${v.name} (non-medical)` : v.name}
-              subtitle={`${v.specialty || 'Any specialty'} · ${v.providerTypeIds.map((id) => types.find((t) => t.id === id)?.abbreviation).filter(Boolean).join(', ') || 'any provider type'}${v.requiredQualifications.length ? ` · needs ${v.requiredQualifications.join(', ')}` : ''}`}
+              subtitle={`${v.specialty || 'Any specialty'} · ${v.providerTypeIds.map((id) => types.find((t) => t.id === id)?.abbreviation).filter(Boolean).join(', ') || 'any provider type'}${v.followUp ? ` · follow-ups: ${v.followUp.providerTypeIds.map((id) => types.find((t) => t.id === id)?.abbreviation).filter(Boolean).join(', ') || 'any provider type'}` : ''}${v.requiredQualifications.length ? ` · needs ${v.requiredQualifications.join(', ')}` : ''}`}
               onPress={() => router.push(`/setup/visit-type/${v.id}`)}
             />
           ))

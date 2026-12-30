@@ -1,6 +1,6 @@
 import { recomputeDayTravel } from './scheduling';
 import { upsertIn } from './store';
-import type { Database, ID, Practice, ProviderType, User, Visit, VisitStatus } from './types';
+import type { Database, ID, Practice, ProviderType, User, Visit, VisitStage, VisitStatus } from './types';
 import { datePart, newId } from './util';
 
 // Pure database operations used by the screens. Each returns a new Database.
@@ -17,6 +17,7 @@ export interface ScheduleInput {
   durationMinutes: number;
   overrideReason?: string;
   notes?: string;
+  visitStage?: VisitStage;
 }
 
 export function scheduleVisit(db: Database, input: ScheduleInput): { db: Database; visit: Visit } {
@@ -31,6 +32,7 @@ export function scheduleVisit(db: Database, input: ScheduleInput): { db: Databas
     durationMinutes: input.durationMinutes,
     status: 'scheduled',
     overrideReason: input.overrideReason || undefined,
+    visitStage: input.visitStage,
     travelMinutes: 0,
     travelMiles: 0,
     travelEstimated: false,

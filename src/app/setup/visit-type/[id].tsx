@@ -2,8 +2,9 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { View } from 'react-native';
 import { TagPicker } from '../../../components/TagPicker';
-import { Button, Card, Chips, Field, H2, Muted, Notice, NumberField, Row, Screen } from '../../../components/ui';
+import { Button, Card, Chips, Field, H2, Muted, Notice, NumberField, Row, Screen, Toggle } from '../../../components/ui';
 import { checkEligibility } from '../../../lib/scheduling';
+import { rulesFor } from '../../../lib/stages';
 import { usePractice, usePracticeRecords, useStore } from '../../../lib/store';
 import type { VisitType } from '../../../lib/types';
 import { newId } from '../../../lib/util';
@@ -35,6 +36,8 @@ export default function VisitTypeEditor() {
   const set = <K extends keyof VisitType>(k: K, val: VisitType[K]) => setV((x) => ({ ...x, [k]: val }));
   const inUse = visits.some((x) => x.visitTypeId === v.id) || requests.some((x) => x.visitTypeId === v.id);
   const matching = providers.filter((p) => p.active && checkEligibility(p, v, types).eligible);
+
+  const followMatching = v.followUp ? providers.filter((p) => p.active && checkEligibility(p, rulesFor(v, 'follow_up'), types).eligible) : [];
 
   const save = () => {
     if (!v.name.trim()) return setError('Give the visit type a name.');
@@ -68,7 +71,7 @@ export default function VisitTypeEditor() {
         />
       </Card>
 
-      <H2>Who can do this visit</H2>
+      <H2>{v.followUp ? 'Who does the first visit' : 'Who can do this visit'}</H2>
       <Card>
         <TagPicker
           label="Default specialty"
@@ -94,6 +97,43 @@ export default function VisitTypeEditor() {
               : 'No active provider matches these rules yet. Schedulers can still override when booking.'
           }
         />
+      </Card>
+
+      <H2>Follow-ups</H2>
+      <Card>
+        <Toggle
+          label="Send follow-ups to different providers"
+          hint="For example a physician does the first visit, then a PA, RN or MA does the follow-ups. Each provider type keeps its own pay rate."
+          value={!!v.followUp}
+          onChange={(on) => set('followUp', on ? { specialty: '', providerTypeIds: [] } : undefined)}
+        />
+        {v.followUp ? (
+          <>
+            <Chips
+              label="Provider types for follow-ups (none selected = any)"
+              options={types.map((t) => ({ value: t.id, label: t.name }))}
+              value={v.followUp.providerTypeIds}
+              onChange={(list: string[]) => set('followUp', { ...v.followUp!, providerTypeIds: list })}
+              multi
+            />
+            <TagPicker
+              label="Specialty for follow-ups"
+              kind="specialties"
+              single
+              allowNone="Any specialty"
+              value={v.followUp.specialty ? [v.followUp.specialty] : []}
+              onChange={(list) => set('followUp', { ...v.followUp!, specialty: list[0] ?? '' })}
+            />
+            <Notice
+              tone={followMatching.length ? 'ok' : 'warn'}
+              text={
+                followMatching.length
+                  ? `${followMatching.length} provider${followMatching.length === 1 ? '' : 's'} match: ${followMatching.map((p) => p.name).join(', ')}.`
+                  : 'No active provider matches the follow-up rules yet.'
+              }
+            />
+          </>
+        ) : null}
       </Card>
 
       <Row wrap style={{ gap: 10, marginTop: 8 }}>
