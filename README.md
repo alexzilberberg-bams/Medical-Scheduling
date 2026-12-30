@@ -51,7 +51,8 @@ One Expo (React Native) codebase runs as a web app and as iPhone and Android app
   provider types it goes to.
 - "Assign to" on a request: change the kind of visit, or switch between first visit
   and follow-up. The app sets this from the patient's earlier visits of the same
-  type or specialty. In a series, follow-ups are handed to one follow-up provider.
+  type or specialty; after 12 months without one (set in Practice details) the
+  patient counts as new again. In a series, follow-ups are handed to one follow-up provider.
 - For each request the app lists matching providers with their earliest open
   slot, drive time, extra driving added to their day and estimated pay. Turning
   on "Show providers who don't match" allows an override, with a required reason.

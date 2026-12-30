@@ -35,6 +35,8 @@ export interface Practice {
   urgentResponseHours?: number;
   /** Hours a routine request may wait before it is overdue. Default 24. */
   routineResponseHours?: number;
+  /** Months without a visit before a patient is treated as new again. Default 12. */
+  newPatientAfterMonths?: number;
   createdAt: string;
 }
 

@@ -7,7 +7,7 @@ import { Badge, Body, Button, Card, Chips, Divider, Empty, Field, H2, Muted, Not
 import { scheduleVisit } from '../../lib/actions';
 import { useLookups } from '../../lib/hooks';
 import { bumpVisits, dueAtFor, dueLabel, familyStatus, isOverdue, recurrenceLabel, scheduleSeries, withEvent } from '../../lib/requests';
-import { STAGE_LABEL, detectStage, requestStage, rulesFor, typeNames } from '../../lib/stages';
+import { STAGE_LABEL, lastRelatedVisit, newPatientMonths, requestStage, rulesFor, typeNames } from '../../lib/stages';
 import { useSession, usePractice, usePracticeRecords, useStore } from '../../lib/store';
 import type { VisitStage } from '../../lib/types';
 import { formatDate, formatDateTime, newId, today } from '../../lib/util';
@@ -43,6 +43,7 @@ export default function RequestDetail() {
   const visit = request.visitId ? visits.find((v) => v.id === request.visitId) : undefined;
   const visitTypes = db.visitTypes.filter((v) => v.practiceId === practice.id && (practice.allowNonMedical || v.category !== 'non_medical' || v.id === request.visitTypeId));
   const stage: VisitStage = visitType ? requestStage(db, request, visitType) : 'first';
+  const lastSeen = visitType ? lastRelatedVisit(db, request.patientId, visitType, request.preferredDate, request.visitId) : undefined;
   const rules = visitType ? rulesFor(visitType, stage) : undefined;
   const urgent = request.urgency === 'urgent';
   const needsTriage = urgent && !request.triagedBy;
@@ -234,8 +235,10 @@ export default function RequestDetail() {
               <Muted>
                 {request.visitStage
                   ? 'Chosen by the office.'
-                  : detectStage(db, request.patientId, visitType, request.preferredDate) === 'first'
-                    ? "Set to first visit because this patient has no earlier visit of this kind. Tap to change it."
+                  : stage === 'first'
+                    ? lastSeen
+                      ? `Set to first visit because this patient was last seen ${formatDate(lastSeen, { year: true })}, ${newPatientMonths(db, practice.id)} months ago or more. Tap to change it.`
+                      : 'Set to first visit because this patient has no earlier visit of this kind. Tap to change it.'
                     : 'Set to follow-up because this patient already has a visit of this kind. Tap to change it.'}
               </Muted>
             </>

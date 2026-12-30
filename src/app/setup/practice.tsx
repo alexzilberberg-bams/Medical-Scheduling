@@ -4,6 +4,7 @@ import { Pressable, Text } from 'react-native';
 import { LocationField } from '../../components/LocationField';
 import { Button, Card, Chips, Field, H2, Muted, Notice, NumberField, Row, Screen, Toggle, colors } from '../../components/ui';
 import { DEFAULT_ROUTINE_HOURS, DEFAULT_URGENT_HOURS } from '../../lib/requests';
+import { DEFAULT_NEW_PATIENT_MONTHS } from '../../lib/stages';
 import { usePractice, useStore } from '../../lib/store';
 import type { OrganizationType, Practice } from '../../lib/types';
 
@@ -74,6 +75,16 @@ export default function PracticeEditor() {
           <NumberField label="Urgent: schedule within (hours)" value={p.urgentResponseHours ?? DEFAULT_URGENT_HOURS} onChange={(v) => set('urgentResponseHours', Math.max(1, v ?? DEFAULT_URGENT_HOURS))} style={{ flex: 1, minWidth: 180 }} />
           <NumberField label="Routine: schedule within (hours)" value={p.routineResponseHours ?? DEFAULT_ROUTINE_HOURS} onChange={(v) => set('routineResponseHours', Math.max(1, v ?? DEFAULT_ROUTINE_HOURS))} style={{ flex: 1, minWidth: 180 }} />
         </Row>
+      </Card>
+
+      <H2>Returning patients</H2>
+      <Card>
+        <NumberField
+          label="Treat a patient as new after this many months without a visit"
+          value={p.newPatientAfterMonths}
+          onChange={(v) => set('newPatientAfterMonths', v ? Math.max(1, Math.round(v)) : undefined)}
+          hint={`Their next request is set to a first visit, so it goes to whoever does first visits. Leave empty for ${DEFAULT_NEW_PATIENT_MONTHS} months.`}
+        />
       </Card>
 
       <H2>Specialties</H2>
