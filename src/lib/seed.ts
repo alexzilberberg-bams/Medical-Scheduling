@@ -65,8 +65,10 @@ export function buildDemoDatabase(): Database {
   const types: ProviderType[] = [
     { id: 'demo_pt_md', practiceId: P, name: 'Physician', abbreviation: 'MD', payBasis: 'per_visit', rate: 185, defaultVisitMinutes: 45, bufferMinutes: 10, travel: travel({ dailyFreeMiles: 10 }), color: '#2563eb' },
     { id: 'demo_pt_np', practiceId: P, name: 'Nurse Practitioner', abbreviation: 'NP', payBasis: 'per_visit', rate: 135, defaultVisitMinutes: 45, bufferMinutes: 10, travel: travel({ flatPerVisit: 5 }), color: '#7c3aed' },
+    { id: 'demo_pt_pa', practiceId: P, name: 'Physician Assistant', abbreviation: 'PA', payBasis: 'per_visit', rate: 125, defaultVisitMinutes: 40, bufferMinutes: 10, travel: travel({ flatPerVisit: 5 }), color: '#0891b2' },
     { id: 'demo_pt_rn', practiceId: P, name: 'Registered Nurse', abbreviation: 'RN', payBasis: 'per_visit', rate: 85, defaultVisitMinutes: 40, bufferMinutes: 10, travel: travel({ flatPerVisit: 5 }), color: '#059669' },
     { id: 'demo_pt_ma', practiceId: P, name: 'Medical Assistant', abbreviation: 'MA', payBasis: 'per_hour', rate: 26, defaultVisitMinutes: 30, bufferMinutes: 5, travel: travel({ payTravelTime: true, travelHourlyRate: 20 }), color: '#d97706' },
+    { id: 'demo_pt_phleb', practiceId: P, name: 'Phlebotomist', abbreviation: 'PHLEB', payBasis: 'per_visit', rate: 40, defaultVisitMinutes: 20, bufferMinutes: 5, travel: travel({ flatPerVisit: 5 }), color: '#dc2626' },
     { id: 'demo_pt_pt', practiceId: P, name: 'Physical Therapist', abbreviation: 'PT', payBasis: 'per_visit', rate: 115, defaultVisitMinutes: 60, bufferMinutes: 10, travel: travel({}), color: '#db2777' },
     { id: 'demo_pt_hca', practiceId: P, name: 'Home Care Aide (non-medical)', abbreviation: 'HCA', payBasis: 'per_hour', rate: 19, defaultVisitMinutes: 120, bufferMinutes: 10, travel: travel({ payTravelTime: true, travelHourlyRate: 15 }), color: '#64748b' },
   ];
@@ -84,6 +86,8 @@ export function buildDemoDatabase(): Database {
     prov({ id: 'demo_pr_3', name: 'Priya Nair', credentials: 'RN', providerTypeId: 'demo_pt_rn', specialties: ['Nursing', 'Wound care'], qualifications: ['BLS certified', 'IV certified', 'Wound care certified'], phone: '(555) 010-1103', email: 'priya@riverbend.example', home: { address: '415 Elm Ct', ...at(0.01, 0.06) }, availability: weekdays('07:30', '15:30') }),
     prov({ id: 'demo_pr_4', name: 'Leo Brandt', credentials: 'RN', providerTypeId: 'demo_pt_rn', specialties: ['Nursing'], qualifications: ['BLS certified', 'Phlebotomy', 'Vaccine administration'], phone: '(555) 010-1104', email: 'leo@riverbend.example', home: { address: '77 Orchard Rd', ...at(-0.05, -0.05) }, availability: [null, { start: '10:00', end: '18:00' }, { start: '10:00', end: '18:00' }, null, { start: '10:00', end: '18:00' }, { start: '10:00', end: '18:00' }, { start: '09:00', end: '13:00' }] }),
     prov({ id: 'demo_pr_5', name: 'Ana Silva', credentials: 'CMA', providerTypeId: 'demo_pt_ma', specialties: ['Primary care'], qualifications: ['Phlebotomy', 'Vaccine administration'], phone: '(555) 010-1105', email: 'ana@riverbend.example', home: { address: '310 Birch Ln', ...at(0.02, -0.01) }, availability: weekdays('08:00', '16:00'), maxVisitsPerDay: 8 }),
+    prov({ id: 'demo_pr_8', name: 'Nina Kowalski', credentials: 'PA-C', providerTypeId: 'demo_pt_pa', specialties: ['Primary care'], qualifications: ['BLS certified'], phone: '(555) 010-1108', email: 'nina@riverbend.example', home: { address: '230 Garden St', ...at(0.022, 0.03) }, availability: weekdays('08:30', '16:30') }),
+    prov({ id: 'demo_pr_9', name: 'Omar Haddad', credentials: 'CPT', providerTypeId: 'demo_pt_phleb', specialties: [], qualifications: ['Phlebotomy'], phone: '(555) 010-1109', email: 'omar@riverbend.example', home: { address: '64 Mill Rd', ...at(-0.018, -0.025) }, availability: weekdays('07:00', '14:00'), maxVisitsPerDay: 10 }),
     prov({ id: 'demo_pr_7', name: 'Bea Turner', credentials: 'HCA', providerTypeId: 'demo_pt_hca', specialties: ['Home support'], qualifications: ['Driver on file'], phone: '(555) 010-1107', email: 'bea@riverbend.example', home: { address: '51 Poplar St', ...at(-0.012, 0.018) }, availability: weekdays('09:00', '17:00'), maxVisitsPerDay: 4 }),
     prov({ id: 'demo_pr_6', name: 'Marcus Lee', credentials: 'DPT', providerTypeId: 'demo_pt_pt', specialties: ['Physical therapy'], qualifications: ['BLS certified'], phone: '(555) 010-1106', email: 'marcus@riverbend.example', home: { address: '9 Summit Dr', ...at(0.06, 0.03) }, availability: weekdays('08:30', '16:30'), maxVisitsPerDay: 6 }),
   );
@@ -99,12 +103,13 @@ export function buildDemoDatabase(): Database {
     ...v,
   });
   db.visitTypes.push(
+    vt({ id: 'demo_vt_pcp', name: 'Primary care visit', specialty: 'Primary care', providerTypeIds: ['demo_pt_md'], requiredQualifications: [], followUp: { specialty: '', providerTypeIds: ['demo_pt_pa', 'demo_pt_np', 'demo_pt_rn', 'demo_pt_ma'] }, description: 'A doctor sees new patients. Follow-ups are with the care team.' }),
     vt({ id: 'demo_vt_awv', name: 'Annual wellness visit', specialty: 'Primary care', providerTypeIds: ['demo_pt_md', 'demo_pt_np'], requiredQualifications: [], durationMinutes: 60, description: 'Yearly checkup at home.' }),
     vt({ id: 'demo_vt_sick', name: 'Sick visit', specialty: 'Primary care', providerTypeIds: ['demo_pt_md', 'demo_pt_np'], requiredQualifications: [] }),
     vt({ id: 'demo_vt_postop', name: 'Post-op check', specialty: 'Primary care', providerTypeIds: ['demo_pt_md', 'demo_pt_np', 'demo_pt_rn'], requiredQualifications: [] }),
     vt({ id: 'demo_vt_wound', name: 'Wound care', specialty: 'Wound care', providerTypeIds: ['demo_pt_np', 'demo_pt_rn'], requiredQualifications: ['Wound care certified'] }),
     vt({ id: 'demo_vt_iv', name: 'IV therapy', specialty: 'Nursing', providerTypeIds: ['demo_pt_rn', 'demo_pt_np'], requiredQualifications: ['IV certified'], durationMinutes: 75 }),
-    vt({ id: 'demo_vt_labs', name: 'Lab draw', specialty: '', providerTypeIds: ['demo_pt_ma', 'demo_pt_rn', 'demo_pt_np'], requiredQualifications: ['Phlebotomy'], durationMinutes: 20 }),
+    vt({ id: 'demo_vt_labs', name: 'Blood draw / labs', specialty: '', providerTypeIds: ['demo_pt_phleb'], requiredQualifications: ['Phlebotomy'], durationMinutes: 20 }),
     vt({ id: 'demo_vt_vacc', name: 'Vaccination', specialty: '', providerTypeIds: ['demo_pt_ma', 'demo_pt_rn'], requiredQualifications: ['Vaccine administration'], durationMinutes: 20 }),
     vt({ id: 'demo_vt_vitals', name: 'Vitals & medication review', specialty: '', providerTypeIds: ['demo_pt_ma', 'demo_pt_rn'], requiredQualifications: [] }),
     vt({ id: 'demo_vt_pteval', name: 'PT evaluation', specialty: 'Physical therapy', providerTypeIds: ['demo_pt_pt'], requiredQualifications: [], durationMinutes: 75 }),
@@ -183,7 +188,7 @@ export function buildDemoDatabase(): Database {
     visit(9, 'demo_pr_2', 'demo_vt_awv', past3, '13:00', 60, 'completed'),
     visit(2, 'demo_pr_3', 'demo_vt_iv', past2, '08:30', 75, 'completed'),
     visit(3, 'demo_pr_3', 'demo_vt_wound', past2, '10:30', 40, 'completed'),
-    visit(5, 'demo_pr_5', 'demo_vt_labs', past2, '08:30', 20, 'completed'),
+    visit(5, 'demo_pr_9', 'demo_vt_labs', past2, '08:30', 20, 'completed'),
     visit(7, 'demo_pr_5', 'demo_vt_vitals', past2, '09:30', 30, 'completed'),
     visit(8, 'demo_pr_5', 'demo_vt_vacc', past2, '10:30', 20, 'completed'),
     visit(6, 'demo_pr_1', 'demo_vt_awv', past1, '09:30', 60, 'completed'),
@@ -194,7 +199,7 @@ export function buildDemoDatabase(): Database {
     visit(11, 'demo_pr_3', 'demo_vt_iv', next1, '10:00', 75, 'scheduled'),
     visit(4, 'demo_pr_2', 'demo_vt_wound', next1, '09:00', 45, 'scheduled'),
     visit(5, 'demo_pr_1', 'demo_vt_sick', next1, '10:00', 45, 'scheduled'),
-    visit(2, 'demo_pr_5', 'demo_vt_labs', next1, '08:15', 20, 'scheduled'),
+    visit(2, 'demo_pr_9', 'demo_vt_labs', next1, '08:15', 20, 'scheduled'),
     visit(9, 'demo_pr_5', 'demo_vt_vitals', next1, '09:15', 30, 'scheduled'),
     visit(10, 'demo_pr_6', 'demo_vt_ptsess', next2, '09:00', 60, 'scheduled'),
     visit(6, 'demo_pr_1', 'demo_vt_postop', next2, '13:00', 45, 'scheduled'),
@@ -220,6 +225,8 @@ export function buildDemoDatabase(): Database {
     req(4, 12, 'demo_vt_pteval', next2, 'afternoon', 'Hip replacement 2 weeks ago, needs PT eval.'),
     req(5, 10, 'demo_vt_iv', next2, 'any', 'Antibiotic infusion, day 1 of 5.', 'manual'),
     req(6, 6, 'demo_vt_vacc', next1, 'afternoon', 'Flu shot.'),
+    req(10, 8, 'demo_vt_pcp', next1, 'any', 'New patient. High blood pressure, wants a doctor to take over care.'),
+    req(11, 5, 'demo_vt_pcp', next2, 'any', 'Follow-up on blood pressure medicine.'),
   );
 
   // Owners, due times, who asked, urgency and series on the demo requests.
@@ -238,6 +245,8 @@ export function buildDemoDatabase(): Database {
   });
   tweak('demo_req_5', 1, { ownerUserId: 'demo_usr_admin', urgency: 'urgent', urgentReason: 'Antibiotic infusion has to start today.', triagedBy: 'Priya Nair, RN' });
   tweak('demo_req_6', 30, {});
+  tweak('demo_req_10', 2, { ownerUserId: 'demo_usr_sched' });
+  tweak('demo_req_11', 4, { ownerUserId: 'demo_usr_sched' });
   const fam = (i: number, patient: number, type: string, date: string, created: number, extra: Partial<VisitRequest>) => {
     const r = req(i, patient, type, date, 'any', '', 'manual');
     const createdAt = hoursAgo(created);

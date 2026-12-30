@@ -59,9 +59,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         if (raw) {
           const parsed = JSON.parse(raw) as Database;
           if (parsed.version === DB_VERSION) {
-            // A demo practice saved before the Dec 2026 update gets the new demo
-            // data (family requests, urgent visit, series); other practices stay as they are.
-            const oldDemo = parsed.practices.some((p) => p.id === 'demo_prc' && !p.organizationType);
+            // A demo practice saved before the first-visit and follow-up rules gets the
+            // new demo data (PAs, phlebotomists); other practices stay as they are.
+            const oldDemo = parsed.practices.some((p) => p.id === 'demo_prc') && !parsed.providerTypes.some((t) => t.id === 'demo_pt_pa');
             if (oldDemo) {
               const merged = mergeDemo(parsed);
               const keepSession = merged.users.some((u) => u.id === parsed.session.userId);

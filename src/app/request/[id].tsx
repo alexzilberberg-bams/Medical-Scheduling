@@ -3,11 +3,13 @@ import React, { useState } from 'react';
 import { Linking, View } from 'react-native';
 import { ProviderPicker } from '../../components/ProviderPicker';
 import { OwnerChips, RELATION_LABEL, RecurrenceFields } from '../../components/RequestOptions';
-import { Badge, Body, Button, Card, Divider, Empty, Field, H2, Muted, Notice, Row, Screen, Toggle } from '../../components/ui';
+import { Badge, Body, Button, Card, Chips, Divider, Empty, Field, H2, Muted, Notice, Row, Screen, Toggle } from '../../components/ui';
 import { scheduleVisit } from '../../lib/actions';
 import { useLookups } from '../../lib/hooks';
 import { bumpVisits, dueAtFor, dueLabel, familyStatus, isOverdue, recurrenceLabel, scheduleSeries, withEvent } from '../../lib/requests';
+import { STAGE_LABEL, detectStage, requestStage, rulesFor, typeNames } from '../../lib/stages';
 import { useSession, usePractice, usePracticeRecords, useStore } from '../../lib/store';
+import type { VisitStage } from '../../lib/types';
 import { formatDate, formatDateTime, newId, today } from '../../lib/util';
 
 const WINDOW_LABEL = { any: 'Any time', morning: 'Morning', afternoon: 'Afternoon' } as const;
@@ -26,6 +28,7 @@ export default function RequestDetail() {
   const [triage, setTriage] = useState({ reason: request?.urgentReason ?? '', by: request?.triagedBy ?? user?.name ?? '' });
   const [editRepeat, setEditRepeat] = useState(false);
   const [notice, setNotice] = useState('');
+  const [editType, setEditType] = useState(false);
 
   if (!request) {
     return (
@@ -38,6 +41,9 @@ export default function RequestDetail() {
   const patient = l.patient(request.patientId);
   const visitType = l.visitType(request.visitTypeId);
   const visit = request.visitId ? visits.find((v) => v.id === request.visitId) : undefined;
+  const visitTypes = db.visitTypes.filter((v) => v.practiceId === practice.id && (practice.allowNonMedical || v.category !== 'non_medical' || v.id === request.visitTypeId));
+  const stage: VisitStage = visitType ? requestStage(db, request, visitType) : 'first';
+  const rules = visitType ? rulesFor(visitType, stage) : undefined;
   const urgent = request.urgency === 'urgent';
   const needsTriage = urgent && !request.triagedBy;
   const rq = request.requester;
@@ -69,7 +75,10 @@ export default function RequestDetail() {
       {notice ? <Notice tone="ok" text={notice} /> : null}
       <Card>
         <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-          <Body bold>{visitType?.name ?? 'Unknown visit type'}</Body>
+          <Body bold>
+            {visitType?.name ?? 'Unknown visit type'}
+            {visitType?.followUp ? ` · ${STAGE_LABEL[stage]}` : ''}
+          </Body>
           <Row wrap style={{ gap: 6, justifyContent: 'flex-end', flex: 1 }}>
             {urgent ? <Badge text={needsTriage ? 'Asked as urgent' : 'Urgent'} tone="danger" /> : null}
             {request.status === 'open' ? <Badge text={dueLabel(practice, request)} tone={overdue ? 'danger' : 'neutral'} /> : null}
@@ -90,10 +99,10 @@ export default function RequestDetail() {
             {patient.notes ? <Muted>Note: {patient.notes}</Muted> : null}
           </>
         ) : null}
-        {visitType ? (
+        {rules ? (
           <Muted style={{ marginTop: 4 }}>
-            Needs: {visitType.specialty || 'any specialty'}
-            {visitType.requiredQualifications.length ? ` · ${visitType.requiredQualifications.join(', ')}` : ''}
+            Goes to: {typeNames(db, rules.providerTypeIds)} · {rules.specialty || 'any specialty'}
+            {rules.requiredQualifications.length ? ` · ${rules.requiredQualifications.join(', ')}` : ''}
           </Muted>
         ) : null}
         {request.prefersCall ? <Notice tone="info" text="Prefers a phone call. Call to confirm the time rather than relying on texts." /> : null}
@@ -195,7 +204,48 @@ export default function RequestDetail() {
         </Card>
       ) : null}
 
-      {request.status === 'open' && patient && visitType ? (
+      {request.status === 'open' && patient ? (
+        <Card>
+          <H2 style={{ marginTop: 0 }}>Assign to</H2>
+          {editType || !visitType ? (
+            <Chips
+              label="What this visit is for"
+              options={visitTypes.map((v) => ({ value: v.id, label: v.name }))}
+              value={request.visitTypeId}
+              onChange={(v: string) => {
+                if (v !== request.visitTypeId) upsert('requests', withEvent({ ...request, visitTypeId: v, visitStage: undefined }, 'The office updated the kind of visit'));
+                setEditType(false);
+              }}
+            />
+          ) : (
+            <Row wrap style={{ gap: 8, marginBottom: 8, justifyContent: 'space-between' }}>
+              <Body>{visitType.name}</Body>
+              <Button small kind="secondary" icon="swap-horizontal" title="Change visit type" onPress={() => setEditType(true)} />
+            </Row>
+          )}
+          {visitType?.followUp ? (
+            <>
+              <Chips
+                label="First visit or follow-up"
+                options={(['first', 'follow_up'] as VisitStage[]).map((s) => ({ value: s, label: `${STAGE_LABEL[s]} (${typeNames(db, rulesFor(visitType, s).providerTypeIds)})` }))}
+                value={stage}
+                onChange={(s: VisitStage) => upsert('requests', { ...request, visitStage: s })}
+              />
+              <Muted>
+                {request.visitStage
+                  ? 'Chosen by the office.'
+                  : detectStage(db, request.patientId, visitType, request.preferredDate) === 'first'
+                    ? "Set to first visit because this patient has no earlier visit of this kind. Tap to change it."
+                    : 'Set to follow-up because this patient already has a visit of this kind. Tap to change it.'}
+              </Muted>
+            </>
+          ) : rules ? (
+            <Muted>Every visit of this type goes to: {typeNames(db, rules.providerTypeIds)}.</Muted>
+          ) : null}
+        </Card>
+      ) : null}
+
+      {request.status === 'open' && patient && visitType && rules ? (
         <>
           {!request.seriesId ? (
             editRepeat ? (
@@ -209,8 +259,9 @@ export default function RequestDetail() {
           ) : null}
           <H2>Pick a provider{request.recurrence && !request.seriesId ? ' for the first visit' : ''}</H2>
           <ProviderPicker
+            key={`${request.visitTypeId}-${stage}`}
             patient={patient}
-            visitType={visitType}
+            visitType={rules}
             initialDate={urgent ? today() : request.preferredDate}
             initialWindow={urgent ? 'any' : request.preferredWindow}
             urgent={urgent}
@@ -232,10 +283,15 @@ export default function RequestDetail() {
                   start: b.start,
                   durationMinutes: b.durationMinutes,
                   overrideReason: b.overrideReason,
+                  visitStage: stage,
                 };
                 if (request.recurrence && !request.seriesId) {
                   const res = scheduleSeries(next, input, request, request.recurrence);
-                  summary = `Booked ${res.booked} of ${request.recurrence.count} visits, ${res.sameProvider} with the same provider.${res.leftOpen ? ` ${res.leftOpen} left in Requests to place by hand.` : ''}`;
+                  const followUpName = d.providers.find((p) => p.id === res.followUpProviderId)?.name;
+                  const who = followUpName
+                    ? `the first with ${d.providers.find((p) => p.id === b.providerId)?.name} and ${res.sameProvider} follow-up${res.sameProvider === 1 ? '' : 's'} with ${followUpName}`
+                    : `${res.sameProvider} with the same provider`;
+                  summary = `Booked ${res.booked} of ${request.recurrence.count} visits, ${who}.${res.leftOpen ? ` ${res.leftOpen} left in Requests to place by hand.` : ''}`;
                   return res.db;
                 }
                 return scheduleVisit(next, input).db;

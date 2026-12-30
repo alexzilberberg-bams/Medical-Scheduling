@@ -1,5 +1,6 @@
 import { scheduleVisit, setVisitStatus, type ScheduleInput } from './actions';
 import { checkEligibility, conflictsFor, findSlotOnDay, suggestProviders, visitDuration } from './scheduling';
+import { requestStage, rulesFor } from './stages';
 import { estimateTravel } from './travel';
 import type { Database, ID, Practice, Recurrence, StatusEvent, Urgency, User, Visit, VisitRequest } from './types';
 import { addDays, datePart, formatDate, formatTime, minutesToHhmm, newId, timePart } from './util';
@@ -111,6 +112,8 @@ export interface SeriesResult {
   booked: number;
   sameProvider: number;
   leftOpen: number;
+  /** Set when follow-ups moved to someone else because the first provider only does first visits. */
+  followUpProviderId?: ID;
 }
 
 /**
@@ -118,26 +121,35 @@ export interface SeriesResult {
  * same provider at the same time when free, else that provider's earliest
  * open time that day (or the next two days), else the best other match, else
  * an open request in the inbox for the office to place by hand.
+ * When the visit type sends follow-ups to other provider types, the first visit
+ * stays with the chosen provider and the rest go to one follow-up provider.
  */
 export function scheduleSeries(db: Database, input: ScheduleInput, request: VisitRequest, recurrence: Recurrence): SeriesResult {
   const seriesId = newId('ser_');
   const count = Math.max(1, Math.min(30, Math.round(recurrence.count)));
-  const first = scheduleVisit(db, input);
+  const visitType = db.visitTypes.find((v) => v.id === request.visitTypeId);
+  const stage = visitType ? requestStage(db, request, visitType) : undefined;
+  const followRules = visitType ? rulesFor(visitType, 'follow_up') : undefined;
+  const firstProvider = db.providers.find((p) => p.id === input.providerId);
+  const types = db.providerTypes.filter((t) => t.practiceId === input.practiceId);
+  const handOff = !!(stage === 'first' && visitType?.followUp && followRules && firstProvider && checkEligibility(firstProvider, visitType, types).eligible && !checkEligibility(firstProvider, followRules, types).eligible);
+  let keepId: ID | undefined = handOff ? undefined : input.providerId;
+  let keepMinutes = input.durationMinutes;
+  const first = scheduleVisit(db, { ...input, visitStage: stage });
   let next = tagSeries(first.db, first.visit.id, seriesId, 1, count);
   let booked = 1;
-  let same = 1;
+  let same = handOff ? 0 : 1;
   let leftOpen = 0;
-  const visitType = next.visitTypes.find((v) => v.id === request.visitTypeId);
   const patient = next.patients.find((p) => p.id === request.patientId);
   const firstDate = datePart(input.start);
   const time = timePart(input.start);
   for (let i = 1; i < count; i++) {
     const target = seriesDate(firstDate, recurrence, i);
     let placed: { providerId: ID; start: string; duration: number } | null = null;
-    const provider = next.providers.find((p) => p.id === input.providerId);
+    const provider = next.providers.find((p) => p.id === keepId);
     const type = provider ? next.providerTypes.find((t) => t.id === provider.providerTypeId) : undefined;
     if (recurrence.sameProvider && provider && patient) {
-      const duration = input.durationMinutes;
+      const duration = keepMinutes;
       const exact = `${target}T${time}`;
       const hours = provider.availability[new Date(`${target}T12:00`).getDay()];
       if (hours && hours.start <= time && !conflictsFor(next, provider.id, exact, duration).length) {
@@ -150,15 +162,20 @@ export function scheduleSeries(db: Database, input: ScheduleInput, request: Visi
       }
       if (placed) same++;
     }
-    if (!placed && visitType && patient) {
-      const best = suggestProviders(next, input.practiceId, visitType, patient.location, { date: target, window: request.preferredWindow, lookAheadDays: 2 }).find(
+    if (!placed && followRules && patient) {
+      const best = suggestProviders(next, input.practiceId, followRules, patient.location, { date: target, window: request.preferredWindow, lookAheadDays: 2 }).find(
         (s) => s.eligibility.eligible && s.slot,
       );
-      if (best?.slot) placed = { providerId: best.provider.id, start: best.slot.start, duration: visitDuration(visitType, best.provider, best.type) };
-      if (placed && placed.providerId === input.providerId) same++;
+      if (best?.slot) placed = { providerId: best.provider.id, start: best.slot.start, duration: visitDuration(followRules, best.provider, best.type) };
+      if (placed && !keepId) {
+        // First follow-up after a hand-off: this provider takes the rest of the series.
+        keepId = placed.providerId;
+        keepMinutes = placed.duration;
+      }
+      if (placed && placed.providerId === keepId) same++;
     }
     if (placed) {
-      const res = scheduleVisit(next, { practiceId: input.practiceId, patientId: input.patientId, visitTypeId: input.visitTypeId, providerId: placed.providerId, start: placed.start, durationMinutes: placed.duration, notes: input.notes });
+      const res = scheduleVisit(next, { practiceId: input.practiceId, patientId: input.patientId, visitTypeId: input.visitTypeId, providerId: placed.providerId, start: placed.start, durationMinutes: placed.duration, notes: input.notes, visitStage: 'follow_up' });
       next = tagSeries(res.db, res.visit.id, seriesId, i + 1, count);
       booked++;
     } else {
@@ -171,6 +188,7 @@ export function scheduleSeries(db: Database, input: ScheduleInput, request: Visi
           preferredDate: target,
           recurrence: undefined,
           seriesId,
+          visitStage: 'follow_up',
           reason: `Visit ${i + 1} of ${count} in a series. ${request.reason}`.trim(),
           createdAt: new Date().toISOString(),
           scheduledAt: undefined,
@@ -183,7 +201,7 @@ export function scheduleSeries(db: Database, input: ScheduleInput, request: Visi
     }
   }
   next = { ...next, requests: next.requests.map((r) => (r.id === request.id ? { ...r, seriesId } : r)) };
-  return { db: next, firstVisitId: first.visit.id, booked, sameProvider: same, leftOpen };
+  return { db: next, firstVisitId: first.visit.id, booked, sameProvider: same, leftOpen, followUpProviderId: handOff ? keepId : undefined };
 }
 
 function tagSeries(db: Database, visitId: ID, seriesId: ID, index: number, count: number): Database {
@@ -215,6 +233,7 @@ export function bumpVisits(db: Database, visitIds: ID[], reason: string): Databa
           visitId: v.id,
           createdAt: new Date().toISOString(),
           urgency: 'routine',
+          visitStage: v.visitStage,
         },
         'Request received',
       );
@@ -256,9 +275,10 @@ export function fillCandidates(db: Database, practice: Practice, cancelled: Visi
   const out: FillCandidate[] = [];
   for (const r of db.requests) {
     if (r.practiceId !== practice.id || r.status !== 'open' || r.id === cancelled.requestId) continue;
-    const vt = db.visitTypes.find((v) => v.id === r.visitTypeId);
+    const rawType = db.visitTypes.find((v) => v.id === r.visitTypeId);
     const patient = db.patients.find((p) => p.id === r.patientId);
-    if (!vt || !patient) continue;
+    if (!rawType || !patient) continue;
+    const vt = rulesFor(rawType, requestStage(db, r, rawType));
     if (!checkEligibility(provider, vt, types).eligible) continue;
     const duration = visitDuration(vt, provider, type);
     if (startMin + duration > endOfDay) continue;

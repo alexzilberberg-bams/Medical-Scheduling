@@ -4,6 +4,7 @@ import { Badge, Button, Card, Chips, Empty, ListItem, Muted, Row, Screen } from 
 import { RELATION_LABEL } from '../../components/RequestOptions';
 import { useLookups } from '../../lib/hooks';
 import { dueLabel, dueOf, isOverdue } from '../../lib/requests';
+import { STAGE_LABEL, requestStage, rulesFor, typeNames } from '../../lib/stages';
 import { useSession, usePractice, usePracticeRecords, useStore } from '../../lib/store';
 import type { VisitRequest } from '../../lib/types';
 import { formatDate, formatDateTime } from '../../lib/util';
@@ -68,10 +69,13 @@ export default function Requests() {
             const visit = r.visitId ? visits.find((v) => v.id === r.visitId) : undefined;
             const owner = db.users.find((u) => u.id === r.ownerUserId);
             const who = r.requester && r.requester.relation !== 'patient' ? ` · asked by ${r.requester.relationship || RELATION_LABEL[r.requester.relation]}` : '';
+            const vt = l.visitType(r.visitTypeId);
+            const stage = vt ? requestStage(db, r, vt) : 'first';
+            const goesTo = vt ? ` · ${vt.followUp ? `${STAGE_LABEL[stage].toLowerCase()}, ` : ''}goes to ${typeNames(db, rulesFor(vt, stage).providerTypeIds)}` : '';
             const subtitle =
               r.status === 'scheduled' && visit
                 ? `${l.visitType(r.visitTypeId)?.name} · ${formatDateTime(visit.start)} with ${l.provider(visit.providerId)?.name ?? '—'}`
-                : `${l.visitType(r.visitTypeId)?.name ?? 'Visit'} · wants ${formatDate(r.preferredDate, { weekday: true })}, ${WINDOW_LABEL[r.preferredWindow]}${who}\n${owner ? owner.name : 'No owner'} · ${dueLabel(practice, r)}`;
+                : `${vt?.name ?? 'Visit'}${goesTo}\nWants ${formatDate(r.preferredDate, { weekday: true })}, ${WINDOW_LABEL[r.preferredWindow]}${who}\n${owner ? owner.name : 'No owner'} · ${dueLabel(practice, r)}`;
             return (
               <ListItem
                 key={r.id}

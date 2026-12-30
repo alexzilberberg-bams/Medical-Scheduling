@@ -121,12 +121,17 @@ export interface VisitType {
   /** Provider types allowed to do this visit. Empty = any. */
   providerTypeIds: ID[];
   requiredQualifications: string[];
+  /** Who does follow-ups, when that differs from the first visit. Missing = same rules every time. */
+  followUp?: { specialty: string; providerTypeIds: ID[] };
   /** Overrides the provider type default visit length. */
   durationMinutes?: number;
   description: string;
   /** Medical visits (default) or non-medical help such as rides and errands. */
   category?: VisitCategory;
 }
+
+/** Whether this is the patient's first visit for this kind of care, or a follow-up. */
+export type VisitStage = 'first' | 'follow_up';
 
 export type VisitCategory = 'medical' | 'non_medical';
 
@@ -207,6 +212,8 @@ export interface VisitRequest {
   recurrence?: Recurrence;
   /** Series this request belongs to (set when booked as a series). */
   seriesId?: ID;
+  /** Set when the office chose first visit or follow-up; otherwise worked out from earlier visits. */
+  visitStage?: VisitStage;
   /** Patient and family wants a phone call instead of messages. */
   prefersCall?: boolean;
   /** Patient-visible timeline. */
@@ -229,6 +236,8 @@ export interface Visit {
   status: VisitStatus;
   /** True when the office booked a provider outside the default match. */
   overrideReason?: string;
+  /** First visit or follow-up, as booked. */
+  visitStage?: VisitStage;
   /** Leg from the previous stop (or home) to this visit. */
   travelMinutes: number;
   travelMiles: number;

@@ -10,14 +10,16 @@ import { googleCalendarLink, reminderMessage, visitsToIcs } from '../../lib/cale
 import { saveTextFile } from '../../lib/files';
 import { useLookups } from '../../lib/hooks';
 import { estimatedVisitPay, travelTimePay, visitBasePay } from '../../lib/pay';
+import { STAGE_LABEL, requestStage, rulesFor, visitStageOf } from '../../lib/stages';
 import { useSession, usePractice, usePracticeRecords, useStore } from '../../lib/store';
+import type { Database, VisitRequest } from '../../lib/types';
 import { mapsLink } from '../../lib/travel';
 import { addMinutes, datePart, formatDateTime, formatMinutes, formatMoney, formatTime } from '../../lib/util';
 
 export default function VisitDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { transact, upsert } = useStore();
+  const { db, transact, upsert } = useStore();
   const { user } = useSession();
   const practice = usePractice();
   const visits = usePracticeRecords('visits');
@@ -41,6 +43,7 @@ export default function VisitDetail() {
   const provider = l.provider(visit.providerId);
   const type = l.typeOfProvider(visit.providerId);
   const visitType = l.visitType(visit.visitTypeId);
+  const stage = visitType ? visitStageOf(db, visit, visitType) : 'first';
   const reminder = reminderMessage(practice, visit, patient, provider, visitType);
   const pay = provider && type ? (visit.status === 'completed' ? visitBasePay(visit, provider, type) + travelTimePay(visit, type) : estimatedVisitPay(visit, provider, type)) : 0;
 
@@ -74,6 +77,7 @@ export default function VisitDetail() {
         <Row style={{ gap: 6 }}>
           <Body>{provider?.name ?? '—'}</Body>
           {type ? <Badge text={type.abbreviation} color={type.color} /> : null}
+          {visitType?.followUp ? <Badge text={STAGE_LABEL[stage]} /> : null}
         </Row>
         {visit.overrideReason ? <Notice tone="warn" text={`Booked outside the usual match: ${visit.overrideReason}`} /> : null}
         {visit.seriesIndex && visit.seriesCount ? <Muted style={{ marginTop: 4 }}>Visit {visit.seriesIndex} of {visit.seriesCount} in a series</Muted> : null}
@@ -165,7 +169,7 @@ export default function VisitDetail() {
           </Row>
           <ProviderPicker
             patient={patient}
-            visitType={visitType}
+            visitType={rulesFor(visitType, stage)}
             initialDate={datePart(visit.start)}
             initialWindow="any"
             excludeVisitId={visit.id}
@@ -246,6 +250,14 @@ function FillTime({ visitId }: { visitId: string }) {
   const practice = usePractice();
   const l = useLookups();
   const visit = db.visits.find((v) => v.id === visitId)!;
+  const stageFor = (d: Database, r: VisitRequest) => {
+    const vt = d.visitTypes.find((v) => v.id === r.visitTypeId);
+    return vt ? requestStage(d, r, vt) : undefined;
+  };
+  const stageText = (r: VisitRequest) => {
+    const s = stageFor(db, r);
+    return s && l.visitType(r.visitTypeId)?.followUp ? ` (${STAGE_LABEL[s].toLowerCase()})` : '';
+  };
   const candidates = fillCandidates(db, practice, visit);
   const provider = l.provider(visit.providerId);
   return (
@@ -263,7 +275,7 @@ function FillTime({ visitId }: { visitId: string }) {
                 {c.request.urgency === 'urgent' ? ' · urgent' : ''}
               </Body>
               <Muted>
-                {l.visitType(c.request.visitTypeId)?.name} · {formatMinutes(c.durationMinutes)} · {formatMinutes(c.travelMinutes)} from the cancelled stop{c.estimated ? ' (est.)' : ''}
+                {l.visitType(c.request.visitTypeId)?.name}{stageText(c.request)} · {formatMinutes(c.durationMinutes)} · {formatMinutes(c.travelMinutes)} from the cancelled stop{c.estimated ? ' (est.)' : ''}
               </Muted>
             </View>
             <Button
@@ -283,6 +295,7 @@ function FillTime({ visitId }: { visitId: string }) {
                       providerId: visit.providerId,
                       start: visit.start,
                       durationMinutes: c.durationMinutes,
+                      visitStage: stageFor(d, c.request),
                       notes: `Filled a cancelled time. ${c.request.reason}`.trim(),
                     }).db,
                 );
