@@ -103,5 +103,5 @@ export function FCard({ children }: { children: React.ReactNode }) {
 export function useFamilyPractice(): Practice | undefined {
   const { db } = useStore();
   const user = db.users.find((u) => u.id === db.session.userId);
-  return (user && db.practices.find((p) => p.id === user.practiceId)) || db.practices.find((p) => p.id.startsWith('demo')) || db.practices[0];
+  return (user && db.practices.find((p) => p.id === user.practiceId && !p.weeklyPlan)) || db.practices.find((p) => p.id === 'demo_prc') || db.practices.find((p) => !p.weeklyPlan);
 }

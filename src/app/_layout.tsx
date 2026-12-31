@@ -7,7 +7,7 @@ import { StoreProvider, useSession, useStore } from '../lib/store';
 
 function AuthGate({ children }: { children: React.ReactNode }) {
   const { ready } = useStore();
-  const { user } = useSession();
+  const { user, practice } = useSession();
   const segments = useSegments();
   const router = useRouter();
   const first = segments[0] as string | undefined;
@@ -17,11 +17,13 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     const inWelcome = first === 'welcome';
     // The patient and family pages work without staff sign-in.
     if (first === 'family') return;
+    const home = user?.role === 'provider' ? '/today' : practice?.weeklyPlan ? '/plan' : '/dashboard';
     if (!user && !inWelcome) router.replace('/welcome');
-    else if (user && (inWelcome || !first)) router.replace(user.role === 'provider' ? '/today' : '/dashboard');
-    else if (user?.role === 'provider' && first === '(office)') router.replace('/today');
-    else if (user && user.role !== 'provider' && first === '(provider)') router.replace('/dashboard');
-  }, [ready, user, first, router]);
+    else if (user && (inWelcome || !first)) router.replace(home);
+    else if (user?.role === 'provider' && (first === '(office)' || first === '(plan)')) router.replace(home);
+    else if (user && user.role !== 'provider' && first === '(provider)') router.replace(home);
+    else if (user && first === (practice?.weeklyPlan ? '(office)' : '(plan)')) router.replace(home);
+  }, [ready, user, practice?.weeklyPlan, first, router]);
 
   if (!ready) return <Loading />;
   return <>{children}</>;
@@ -45,6 +47,7 @@ export default function RootLayout() {
             <Stack.Screen name="welcome" options={{ headerShown: false }} />
             <Stack.Screen name="(office)" options={{ headerShown: false }} />
             <Stack.Screen name="(provider)" options={{ headerShown: false }} />
+            <Stack.Screen name="(plan)" options={{ headerShown: false }} />
             <Stack.Screen name="family/index" options={{ title: 'Request a home visit' }} />
             <Stack.Screen name="family/status/[id]" options={{ title: 'Visit status' }} />
           </Stack>

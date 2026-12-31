@@ -10,6 +10,29 @@ One Expo (React Native) codebase runs as a web app and as iPhone and Android app
 
 ## What's in it
 
+**Weekly plan for a large specialty group** (the first button on the welcome screen)
+- One screen for an operations manager with three lists: care due, staffing
+  changes, and patients to invite. It plans the month 8 to 12 weeks out, before
+  the staff schedule is set. The sample group and all its numbers are made up.
+- Care due: patients whose clinician asked them to come back and who have nothing
+  booked, split into those who suit a PA or NP and those who need a physician.
+  New or worse problems, no treatment plan and anything unstable always go to a
+  physician. The group's physicians set the rest under Rules.
+- Staffing changes: compares the hours needed with open PA and NP time, then
+  suggests added half-days only where the clinician, a medical assistant and a
+  room are all free. Approve, change or skip each one.
+- Patients to invite: most overdue first, up to the open and approved time. Staff
+  record contacted, booked, declined, or something new or worse, which takes the
+  patient off the list for staff to handle.
+- Results: hours filled, overdue patients seen, dollars collected.
+- Fit check: four weeks of totals, no patient information, to see whether a group
+  has open time and enough patients due back to fill it.
+- It reads data only. Staff make the changes in the systems they already use. It
+  isn't connected to an EMR or to home visit scheduling, and opening the demo
+  leaves the other practices on the device alone.
+- Code: `src/lib/plan.ts` (logic), `src/lib/planSeed.ts` (sample group),
+  `src/app/(plan)/` (screens).
+
 **Every request handled** (December 2026 update, from Michael's and Jeff's feedback)
 - Every request has an owner, a due time (urgent and routine response times are
   set in Practice details) and a status the patient and approved family can see.

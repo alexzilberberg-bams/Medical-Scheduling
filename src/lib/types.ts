@@ -1,3 +1,5 @@
+import type { PlanData } from './plan';
+
 // Core data model. Every record belongs to one practice (practiceId), so the
 // app can serve many practices once it moves from local storage to a server.
 
@@ -29,6 +31,8 @@ export interface Practice {
   reminderTemplate: string;
   /** Who the practice is: changes the wording families see and which visit categories are on. */
   organizationType?: OrganizationType;
+  /** Large office group that uses the weekly plan instead of home visit scheduling. */
+  weeklyPlan?: boolean;
   /** Offer non-medical help (rides, errands, light housekeeping) as its own visit category. Off by default. */
   allowNonMedical?: boolean;
   /** Hours an urgent request may wait before someone is scheduled. Default 4. */
@@ -297,6 +301,7 @@ export interface Database {
   requests: VisitRequest[];
   visits: Visit[];
   invoices: Invoice[];
+  plans: PlanData[];
   session: { userId: ID | null };
 }
 

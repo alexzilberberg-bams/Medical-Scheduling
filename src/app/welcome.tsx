@@ -9,7 +9,7 @@ import { useStore } from '../lib/store';
 const ROLE_LABEL = { admin: 'Office admin', scheduler: 'Scheduler', provider: 'Provider' } as const;
 
 export default function Welcome() {
-  const { db, transact, loadDemo, signIn } = useStore();
+  const { db, transact, loadDemo, loadGroupDemo, signIn } = useStore();
   const router = useRouter();
   const [mode, setMode] = useState<'home' | 'create'>('home');
   const [form, setForm] = useState({ practiceName: '', adminName: '', email: '', phone: '', address: '' });
@@ -42,7 +42,14 @@ export default function Welcome() {
         {mode === 'home' ? (
           <>
             <Card>
-              <Body bold>Explore the demo practice</Body>
+              <Body bold>Weekly plan for a large specialty group</Body>
+              <Muted style={{ marginTop: 4, marginBottom: 12 }}>
+                One screen with the patients due back, the staff time they need and who to invite. The sample cardiology group has 10 physicians and 8 PAs and NPs. All patients and numbers are made up.
+              </Muted>
+              <Button title="Open weekly plan demo" icon="clipboard-outline" onPress={() => loadGroupDemo()} />
+            </Card>
+            <Card>
+              <Body bold>Home visits: explore the demo practice</Body>
               <Muted style={{ marginTop: 4, marginBottom: 12 }}>
                 A sample home health agency with providers, visit types, a schedule and open requests, including family requests, an urgent visit and a repeating wound care series.
               </Muted>
@@ -58,7 +65,7 @@ export default function Welcome() {
                 kind="secondary"
                 icon="people-outline"
                 onPress={() => {
-                  if (!db.practices.length) loadDemo(false);
+                  if (!db.practices.some((p) => !p.weeklyPlan)) loadDemo(false);
                   router.push('/family');
                 }}
               />
