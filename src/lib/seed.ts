@@ -14,6 +14,7 @@ export function emptyDatabase(): Database {
     requests: [],
     visits: [],
     invoices: [],
+    plans: [],
     session: { userId: null },
   };
 }

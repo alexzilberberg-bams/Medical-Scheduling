@@ -1,6 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { CollectionName, Database, ID, Practice, RecordOf, User } from './types';
+import type { PlanData } from './plan';
+import { GROUP_ID, buildGroupDemo } from './planSeed';
 import { buildDemoDatabase, emptyDatabase } from './seed';
 
 // Local-first store. The whole database lives in memory and is saved to
@@ -22,6 +24,8 @@ interface StoreValue {
   signOut: () => void;
   /** Loads the demo practice; signs in as its admin unless signIn is false. */
   loadDemo: (signIn?: boolean) => void;
+  /** Loads the sample specialty group for the weekly plan. */
+  loadGroupDemo: () => void;
   resetAll: () => void;
 }
 
@@ -31,13 +35,25 @@ const StoreContext = createContext<StoreValue | null>(null);
 function mergeDemo(d: Database): Database {
   const demo = buildDemoDatabase();
   const keep = <C extends CollectionName>(c: C) =>
-    (d[c] as { practiceId?: ID; id: ID }[]).filter((r) => (c === 'practices' ? !r.id.startsWith('demo') : !(r.practiceId ?? '').startsWith('demo')));
+    (d[c] as { practiceId?: ID; id: ID }[]).filter((r) => (c === 'practices' ? r.id !== 'demo_prc' : r.practiceId !== 'demo_prc'));
   const merged: Database = { ...demo };
   (Object.keys(demo) as (keyof Database)[]).forEach((k) => {
     if (k === 'version' || k === 'session') return;
     (merged as any)[k] = [...keep(k as CollectionName), ...(demo as any)[k]];
   });
   return merged;
+}
+
+/** Loads a fresh copy of the sample specialty group and signs in to it. Everything else stays as it is. */
+function withGroupDemo(d: Database): Database {
+  const { practice, user, plan } = buildGroupDemo();
+  return {
+    ...d,
+    practices: [...d.practices.filter((p) => p.id !== GROUP_ID), practice],
+    users: [...d.users.filter((u) => u.practiceId !== GROUP_ID), user],
+    plans: [...d.plans.filter((p) => p.practiceId !== GROUP_ID), plan],
+    session: { userId: user.id },
+  };
 }
 
 export function upsertIn<C extends CollectionName>(db: Database, collection: C, record: RecordOf<C>): Database {
@@ -57,7 +73,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       try {
         const raw = await AsyncStorage.getItem(STORAGE_KEY);
         if (raw) {
-          const parsed = JSON.parse(raw) as Database;
+          // Collections added since the data was saved start empty.
+          const parsed = { ...emptyDatabase(), ...(JSON.parse(raw) as Database) };
           if (parsed.version === DB_VERSION) {
             // A demo practice saved before the first-visit and follow-up rules gets the
             // new demo data (PAs, phlebotomists); other practices stay as they are.
@@ -96,6 +113,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       signIn: (userId) => setDb((d) => ({ ...d, session: { userId } })),
       signOut: () => setDb((d) => ({ ...d, session: { userId: null } })),
       loadDemo: (signIn = true) => setDb((d) => { const m = mergeDemo(d); return signIn ? m : { ...m, session: d.session }; }),
+      loadGroupDemo: () => setDb(withGroupDemo),
       resetAll: () => setDb(emptyDatabase()),
     }),
     [db, ready, transact],
@@ -132,4 +150,16 @@ export function usePractice(): Practice {
   const { practice } = useSession();
   if (!practice) throw new Error('No practice in session');
   return practice;
+}
+
+/** The signed-in group's weekly plan, and a way to change it. */
+export function usePlan(): { plan: PlanData | undefined; change: (fn: (p: PlanData) => PlanData) => void } {
+  const { transact } = useStore();
+  const plan = usePracticeRecords('plans')[0];
+  const id = plan?.id;
+  const change = useCallback(
+    (fn: (p: PlanData) => PlanData) => transact((d) => ({ ...d, plans: d.plans.map((p) => (p.id === id ? fn(p) : p)) })),
+    [transact, id],
+  );
+  return { plan, change };
 }
